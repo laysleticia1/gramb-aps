@@ -3,14 +3,26 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { api } from './api/http'
 import { Aviso, type Sessao } from './components/dados'
-import { AgendasPage, ConsultaDeCotasPage, PainelPage } from './pages/Oferta'
+import { AgendasPage, ConsultaDeCotasPage } from './pages/Oferta'
+import { AlertasPage, DetalhamentoPage, ExportacaoPage, LimiaresPage, MovimentacaoDaFilaPage, OfertaTerritorialPage, PainelPage,
+  PerdasPage, ProjecaoDaFilaPage, ScoreEDiagnosticoPage } from './pages/Painel'
 import { AvaliacaoPage, FilaDePacientesPage, SolicitacaoPage } from './pages/Regulacao'
 import { AtendimentoPage, ComprovantePage, DesmarcacaoPage, MarcacaoPage } from './pages/Marcacao'
 import { AjusteDeSolicitacaoPage } from './pages/Ajuste'
 import './style.css'
 
+const gestores = ['GestorGramb', 'GestorGeres', 'Administrador']
 const rotas = [
   { caminho: '/painel', nome: 'Painel', pagina: PainelPage, perfis: ['GestorGramb', 'GestorGeres', 'Administrador', 'OperadorCentral', 'OperadorUe', 'MedicoRegulador'] },
+  { caminho: '/painel/risco', nome: 'Score e diagnóstico', pagina: ScoreEDiagnosticoPage, perfis: gestores },
+  { caminho: '/painel/detalhe', nome: 'Detalhar especialidade', pagina: DetalhamentoPage, perfis: gestores },
+  { caminho: '/painel/movimentacao', nome: 'Movimentação da fila', pagina: MovimentacaoDaFilaPage, perfis: gestores },
+  { caminho: '/painel/oferta', nome: 'Oferta territorial', pagina: OfertaTerritorialPage, perfis: gestores },
+  { caminho: '/painel/perdas', nome: 'Perdas', pagina: PerdasPage, perfis: gestores },
+  { caminho: '/painel/projecao', nome: 'Projeção da fila', pagina: ProjecaoDaFilaPage, perfis: gestores },
+  { caminho: '/painel/exportacao', nome: 'Exportar painel', pagina: ExportacaoPage, perfis: gestores },
+  { caminho: '/alertas', nome: 'Alertas', pagina: AlertasPage, perfis: ['GestorGramb', 'GestorGeres'] },
+  { caminho: '/limiares', nome: 'Limiares', pagina: LimiaresPage, perfis: ['GestorGramb'] },
   { caminho: '/agendas', nome: 'Agendas', pagina: AgendasPage, perfis: ['GestorGramb', 'GestorGeres', 'OperadorSms', 'OperadorCentral', 'OperadorUe'] },
   { caminho: '/cotas', nome: 'Cotas', pagina: ConsultaDeCotasPage, perfis: ['GestorGramb', 'GestorGeres', 'OperadorSms', 'OperadorCentral', 'Administrador'] },
   { caminho: '/solicitacoes', nome: 'Solicitações', pagina: SolicitacaoPage, perfis: ['OperadorSms'] },
@@ -71,7 +83,7 @@ function App() {
   }
   return <div className="layout">
     <aside><div className="identidade"><span className="marca">GRAMB</span><span>Gestão Ambulatorial</span></div>
-      <nav aria-label="Módulos">{permitidas.map(r => <NavLink key={r.caminho} to={r.caminho}>{r.nome}</NavLink>)}</nav>
+      <nav aria-label="Módulos">{permitidas.map(r => <NavLink key={r.caminho} to={r.caminho} end>{r.nome}</NavLink>)}</nav>
       <div className="perfil"><strong>{nomes[sessao.perfil]}</strong><small>{sessao.territorio ?? sessao.login}</small>
         <button className="secundario" onClick={sair}>Sair</button></div>
     </aside>

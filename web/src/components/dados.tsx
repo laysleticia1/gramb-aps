@@ -7,7 +7,20 @@ export const formatarData = (valor: string) => new Intl.DateTimeFormat('pt-BR', 
 
 export const nomeEstado = (estado: string) => ({
   AguardandoAvaliacao: 'Aguardando avaliação', Ativa: 'Confirmada', Desmarcada: 'Desmarcada',
+  Faltou: 'Faltou', Realizada: 'Realizada',
 } as Record<string, string>)[estado] ?? estado
+
+export const nomeSync = (situacao?: string | null) => ({
+  Pendente: 'Pendente de sincronização', Enviado: 'Sincronizado com o CMCE', Falhou: 'Falha na sincronização',
+} as Record<string, string>)[situacao ?? ''] ?? '—'
+
+/** RN01: valor ausente é "não aplicável" (divisão por zero), nunca zero. */
+export const percentual = (valor?: number | null) =>
+  valor === null || valor === undefined ? 'N/A' : valor.toLocaleString('pt-BR', { style: 'percent', maximumFractionDigits: 1 })
+export const decimal = (valor?: number | null, casas = 2) =>
+  valor === null || valor === undefined ? 'N/A' : valor.toLocaleString('pt-BR', { maximumFractionDigits: casas })
+export const formatarCompetencia = (valor?: string | null) => valor
+  ? new Date(valor + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }) : '—'
 
 export function useDados<T>(path: string) {
   const [dados, setDados] = useState<T>()
@@ -46,4 +59,5 @@ export type Solicitacao = { id: string; paciente: string; item: string; itemId: 
   estado: string; justificativa: string; dadosClinicos: string; motivo?: string }
 export type Entrada = { solicitacaoId: string; itemId: string; municipio: string; prioridade: number; autorizadaEm: string }
 export type Vaga = { id: string; horario: string; itemId: string; item: string; unidade: string; ocupada: boolean }
-export type Comprovante = { id: string; paciente: string; item: string; unidade: string; horario: string; situacao: string }
+export type Comprovante = { id: string; paciente: string; item: string; unidade: string; horario: string; situacao: string;
+  sincronizacao?: string | null }

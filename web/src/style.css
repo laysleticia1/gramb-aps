@@ -48,6 +48,19 @@ td { overflow-wrap: anywhere; }
 dt { font-weight: 700; }
 dd { margin: 0 0 10px; white-space: pre-wrap; }
 .login { display: grid; min-height: 100vh; place-items: center; }
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 16px 0; }
+.filtros label { min-width: 150px; }
+small { font-weight: 400; color: #4a6268; }
+h3 { font-size: 1rem; margin: 18px 0 8px; }
+.faixa { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .85rem; font-weight: 700; border: 1px solid; }
+.faixa-verde { background: #e3f5ea; color: #145c34; border-color: #8ccaa3; }
+.faixa-amarelo { background: #fff6d6; color: #6b5200; border-color: #e0c55a; }
+.faixa-laranja { background: #ffe9d6; color: #8a3d00; border-color: #f0a868; }
+.faixa-vermelho { background: #ffe3e0; color: #8f1d17; border-color: #e3877f; }
+.barra-valor { display: inline-block; vertical-align: middle; width: 90px; height: 8px; background: #e3ecea; border-radius: 4px; margin-left: 6px; }
+.barra-valor > span { display: block; height: 100%; background: #0b6a59; border-radius: 4px; }
+.registro { display: flex; flex-wrap: wrap; gap: 6px; max-width: none; }
+.registro select, .registro input { width: auto; min-width: 140px; }
 .login section { width: min(100%, 460px); margin: 0; }
 @media (max-width: 690px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
