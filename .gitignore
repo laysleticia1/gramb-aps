@@ -9,3 +9,6 @@ TestResults/
 docs/*.pdf
 *.user
 .vs/
+# Configuração local do assistente (fica fora do repositório; inclui .claude/settings.local.json)
+CLAUDE.md
+.claude/
