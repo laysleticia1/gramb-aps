@@ -1,0 +1,9 @@
+.git
+docs
+web
+tests
+**/bin
+**/obj
+.env
+.env.*
+README.md

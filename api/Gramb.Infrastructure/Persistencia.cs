@@ -1,0 +1,77 @@
+using Gramb.Application;
+using Gramb.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Gramb.Infrastructure;
+
+public sealed class GrambDb(DbContextOptions<GrambDb> options) : DbContext(options), IRepositorio
+{
+    public IQueryable<T> Consultar<T>() where T : class => Set<T>();
+    public void Adicionar<T>(T entidade) where T : class => Set<T>().Add(entidade);
+
+    public async Task Salvar(CancellationToken ct)
+    {
+        try
+        {
+            await SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new RegraException("O registro foi alterado por outra operação. Atualize a página e tente novamente.");
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        Tabela<Usuario>("usuarios").HasIndex(x => x.Login).IsUnique();
+        Tabela<Paciente>("pacientes").HasIndex(x => x.Codigo).IsUnique();
+        Tabela<ItemAgendamento>("itens_agendamento");
+        Tabela<Carga>("cargas");
+        Tabela<Auditoria>("auditoria");
+
+        var agenda = Tabela<Agenda>("agendas");
+        agenda.HasIndex(x => new { x.ItemId, x.Competencia, x.Unidade }).IsUnique();
+        agenda.HasOne<ItemAgendamento>().WithMany().HasForeignKey(x => x.ItemId);
+
+        var vaga = Tabela<Vaga>("vagas");
+        vaga.Property(x => x.Version).IsConcurrencyToken();
+        vaga.HasIndex(x => new { x.AgendaId, x.Horario }).IsUnique();
+        vaga.HasOne<Agenda>().WithMany().HasForeignKey(x => x.AgendaId);
+
+        var cota = Tabela<Cota>("cotas");
+        cota.Ignore(x => x.Saldo);
+        cota.ToTable(t => t.HasCheckConstraint("ck_saldo_cota", "\"Usadas\" >= 0 AND \"Quantidade\" >= \"Usadas\""));
+        cota.Property(x => x.Version).IsConcurrencyToken();
+        cota.HasIndex(x => new { x.ItemId, x.Competencia, x.Geres, x.Municipio }).IsUnique().AreNullsDistinct(false);
+        cota.HasOne<ItemAgendamento>().WithMany().HasForeignKey(x => x.ItemId);
+
+        var solicitacao = Tabela<Solicitacao>("solicitacoes");
+        solicitacao.Property(x => x.Estado).IsConcurrencyToken();
+        solicitacao.HasOne<Paciente>().WithMany().HasForeignKey(x => x.PacienteId);
+        solicitacao.HasOne<ItemAgendamento>().WithMany().HasForeignKey(x => x.ItemId);
+        Tabela<HistoricoEstado>("historico_estado").HasOne<Solicitacao>().WithMany().HasForeignKey(x => x.SolicitacaoId);
+
+        var fila = Tabela<EntradaFila>("entradas_fila");
+        fila.HasIndex(x => x.SolicitacaoId).IsUnique();
+        fila.HasIndex(x => new { x.Municipio, x.ItemId, x.Ativa });
+        fila.Property(x => x.Ordem).UseIdentityAlwaysColumn();
+        fila.HasOne<Solicitacao>().WithMany().HasForeignKey(x => x.SolicitacaoId);
+        fila.HasOne<ItemAgendamento>().WithMany().HasForeignKey(x => x.ItemId);
+
+        var marcacao = Tabela<Agendamento>("agendamentos");
+        marcacao.Property(x => x.Situacao).IsConcurrencyToken();
+        marcacao.HasIndex(x => x.VagaId).IsUnique().HasFilter("\"Situacao\" <> 1");
+        marcacao.HasIndex(x => x.SolicitacaoId).IsUnique().HasFilter("\"Situacao\" <> 1");
+        marcacao.HasOne<Vaga>().WithMany().HasForeignKey(x => x.VagaId);
+        marcacao.HasOne<Solicitacao>().WithMany().HasForeignKey(x => x.SolicitacaoId);
+        marcacao.HasOne<Cota>().WithMany().HasForeignKey(x => x.CotaId);
+        var atendimento = Tabela<Atendimento>("atendimentos");
+        atendimento.HasIndex(x => x.AgendamentoId).IsUnique();
+        atendimento.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
+        Tabela<OutboxSync>("outbox_sync").HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
+        Tabela<Indicador>("indicadores").HasIndex(x => new { x.ItemId, x.Unidade, x.Geres }).IsUnique();
+
+        Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> Tabela<T>(string nome) where T : class =>
+            model.Entity<T>().ToTable(nome);
+    }
+}

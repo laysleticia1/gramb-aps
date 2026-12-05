@@ -1,0 +1,49 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { api } from '../api/http'
+
+export const formatarData = (valor: string) => new Intl.DateTimeFormat('pt-BR', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Recife',
+}).format(new Date(valor))
+
+export const nomeEstado = (estado: string) => ({
+  AguardandoAvaliacao: 'Aguardando avaliação', Ativa: 'Confirmada', Desmarcada: 'Desmarcada',
+} as Record<string, string>)[estado] ?? estado
+
+export function useDados<T>(path: string) {
+  const [dados, setDados] = useState<T>()
+  const [erro, setErro] = useState('')
+  const [revisao, setRevisao] = useState(0)
+  useEffect(() => {
+    const controle = new AbortController()
+    setErro('')
+    setDados(undefined)
+    api<T>(path, undefined, controle.signal).then(setDados).catch((e: Error) => {
+      if (!controle.signal.aborted) setErro(e.message)
+    })
+    return () => controle.abort()
+  }, [path, revisao])
+  return { dados, erro, recarregar: () => setRevisao(n => n + 1) }
+}
+
+export function Aviso({ erro, sucesso }: { erro?: string; sucesso?: string }) {
+  if (erro) return <p role="alert" className="aviso erro">{erro}</p>
+  if (sucesso) return <p role="status" className="aviso">{sucesso}</p>
+  return null
+}
+
+export function Tabela({ colunas, linhas }: { colunas: string[]; linhas?: ReactNode[][] }) {
+  if (!linhas) return <p role="status">Carregando…</p>
+  if (!linhas.length) return <p className="vazio">Nenhum registro encontrado.</p>
+  return <div className="tabela"><table><thead><tr>{colunas.map(c => <th scope="col" key={c}>{c}</th>)}</tr></thead>
+    <tbody>{linhas.map((linha, i) => <tr key={i}>{linha.map((celula, j) => <td key={j}>{celula}</td>)}</tr>)}</tbody>
+  </table></div>
+}
+
+export type Item = { id: string; nome: string }
+export type Catalogo = { itens: Item[]; pacientes: (Item & { codigo: string })[] }
+export type Sessao = { login: string; perfil: string; territorio?: string }
+export type Solicitacao = { id: string; paciente: string; item: string; itemId: string; prioridade: number;
+  estado: string; justificativa: string; dadosClinicos: string; motivo?: string }
+export type Entrada = { solicitacaoId: string; itemId: string; municipio: string; prioridade: number; autorizadaEm: string }
+export type Vaga = { id: string; horario: string; itemId: string; item: string; unidade: string; ocupada: boolean }
+export type Comprovante = { id: string; paciente: string; item: string; unidade: string; horario: string; situacao: string }
