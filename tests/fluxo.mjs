@@ -34,7 +34,7 @@ const { dados: vagas } = await sms('/agendas?apenasLivres=true')
 assert.ok(catalogo.pacientes.length >= 2 && vagas.length > 0, 'A carga de demonstração deve estar disponível.')
 const vaga = vagas[0]
 const item = vaga.itemId
-const { dados: cotas } = await sms('/cotas')
+const { dados: { cotas } } = await sms('/cotas')
 const itemNome = catalogo.itens.find(x => x.id === item).nome
 const competencia = new Intl.DateTimeFormat('fr-CA', {
   timeZone: 'America/Recife', year: 'numeric', month: '2-digit',
@@ -67,14 +67,36 @@ assert.equal(tentativas.filter(x => x.status === 200).length, 1)
 const comprovante = tentativas.find(x => x.status === 200).dados
 const vencedor = tentativas[0].status === 200 ? primeiro : segundo
 assert.equal((await sms('/comprovantes?id=' + comprovante.id)).dados[0].id, comprovante.id)
-assert.equal(consultarCota((await sms('/cotas')).dados).saldo, saldoInicial - 1)
+assert.equal(consultarCota((await sms('/cotas')).dados.cotas).saldo, saldoInicial - 1)
+assert.ok(['Pendente', 'Enviado', 'Falhou'].includes(comprovante.sincronizacao), 'UC31: estado de sincronização visível')
 await sms('/marcacoes/' + comprovante.id + '/desmarcar', { motivo: 'Teste de devolução' }, 204)
-assert.equal(consultarCota((await sms('/cotas')).dados).saldo, saldoInicial)
+assert.equal(consultarCota((await sms('/cotas')).dados.cotas).saldo, saldoInicial)
 const { dados: filaFinal } = await sms('/fila?item=' + item)
 assert.equal(filaFinal.find(x => x.solicitacaoId === vencedor).autorizadaEm, autorizacao(vencedor))
 assert.ok((await sms('/agendas?apenasLivres=true')).dados.some(x => x.id === vaga.id))
-assert.ok((await gestor('/painel')).dados.indicadores.length > 0)
+// Painel (UC01–UC07, UC11–UC13): só agregados, escopo por perfil e limiares auditados.
+const painel = (await gestor('/painel')).dados
+assert.ok(painel.indicadores.length > 0 && painel.total.oferta === painel.indicadores.reduce((n, x) => n + x.oferta, 0))
+assert.ok(painel.indicadores.every(x => !('paciente' in x)), 'RNF04: painel sem dado de paciente')
+const opcoes = (await gestor('/painel/opcoes')).dados
+assert.ok(opcoes.geres.length >= 2 && opcoes.competencias.length > 1, 'Histórico e duas Geres fictícias')
+assert.ok((await gestor('/painel/historico?item=' + item)).dados.meses.length > 1)
+assert.ok((await gestor('/painel/medias-fila?item=' + item)).dados.meses > 0)
+assert.ok((await gestor('/painel/oferta-territorial')).dados.regioes.length >= 2)
+assert.ok((await gestor('/painel/perdas')).dados.linhas.length > 0)
+assert.ok((await gestor('/diagnostico')).dados.indicadores.some(x => x.faixa !== null))
+assert.ok(Array.isArray((await gestor('/alertas')).dados.alertas))
+const geres = cliente()
+await geres('/autenticacao/entrar', { login: 'geres', senha })
+assert.ok((await geres('/painel')).dados.indicadores.every(x => x.geres === 'Geres Demonstração'), 'UC02 A1: só a região')
+await geres('/painel?geres=' + encodeURIComponent('Geres Demonstração II'), undefined, 403)
+await geres('/limiares', { ocupacaoMinima: 0.6, coberturaMaxima: 1.2 }, 403)
+await gestor('/limiares', { ocupacaoMinima: 0.7, coberturaMaxima: 9 }, 422)
+assert.equal((await gestor('/limiares', { ocupacaoMinima: 0.65, coberturaMaxima: 1.25 })).dados.ocupacaoMinima, 0.65)
+assert.equal((await gestor('/limiares', { restaurarPadroes: true })).dados.coberturaMaxima, 1.3)
+await sms('/painel', undefined, 403)
 await sms('/autenticacao/sair', {}, 204)
 await sms('/autenticacao/sessao', undefined, 401)
-console.log('Fluxo validado: autenticação, autorização, carga, solicitação, avaliação, fila, corrida pela vaga, comprovante, desmarcação e painel.')
+console.log('Fluxo validado: autenticação, autorização, carga, solicitação, avaliação, fila, corrida pela vaga, comprovante,' +
+  ' sincronização, desmarcação, painel, escopo territorial e limiares.')
 
