@@ -84,6 +84,58 @@ namespace Gramb.Infrastructure.Migrations
                     b.ToTable("agendamentos", (string)null);
                 });
 
+            modelBuilder.Entity("Gramb.Domain.Alerta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CargaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Competencia")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("Diagnostico")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Faixa")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Geres")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("LidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LidoPor")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
+
+                    b.Property<string>("Unidade")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Geres", "CriadoEm");
+
+                    b.HasIndex("CargaId", "ItemId", "Unidade", "Geres")
+                        .IsUnique();
+
+                    b.ToTable("alertas", (string)null);
+                });
+
             modelBuilder.Entity("Gramb.Domain.Atendimento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -93,11 +145,20 @@ namespace Gramb.Infrastructure.Migrations
                     b.Property<Guid>("AgendamentoId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Automatico")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("Compareceu")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("CorrigidoEm")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("Instante")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Motivo")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -125,6 +186,9 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("Instante")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Novo")
+                        .HasColumnType("text");
 
                     b.Property<string>("Operacao")
                         .IsRequired()
@@ -269,6 +333,21 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly>("Competencia")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Demanda")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Diagnostico")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Entradas")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Faixa")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Faltas")
                         .HasColumnType("integer");
 
@@ -282,11 +361,24 @@ namespace Gramb.Infrastructure.Migrations
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ListaTotal")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Ocupacao")
                         .HasColumnType("integer");
 
                     b.Property<int>("Oferta")
                         .HasColumnType("integer");
+
+                    b.Property<int>("Realizados")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Saidas")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(12, 4)
+                        .HasColumnType("numeric(12,4)");
 
                     b.Property<string>("Unidade")
                         .IsRequired()
@@ -294,7 +386,7 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ItemId", "Unidade", "Geres")
+                    b.HasIndex("ItemId", "Unidade", "Geres", "Competencia")
                         .IsUnique();
 
                     b.ToTable("indicadores", (string)null);
@@ -315,6 +407,34 @@ namespace Gramb.Infrastructure.Migrations
                     b.ToTable("itens_agendamento", (string)null);
                 });
 
+            modelBuilder.Entity("Gramb.Domain.Limiar", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AtualizadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AtualizadoPor")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("limiares", (string)null);
+                });
+
             modelBuilder.Entity("Gramb.Domain.OutboxSync", b =>
                 {
                     b.Property<Guid>("Id")
@@ -323,9 +443,6 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.Property<Guid>("AgendamentoId")
                         .HasColumnType("uuid");
-
-                    b.Property<bool>("Enviado")
-                        .HasColumnType("boolean");
 
                     b.Property<int>("Falhas")
                         .HasColumnType("integer");
@@ -340,9 +457,17 @@ namespace Gramb.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("Proxima")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UltimoErro")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AgendamentoId");
+
+                    b.HasIndex("Situacao", "Proxima");
 
                     b.ToTable("outbox_sync", (string)null);
                 });
@@ -497,6 +622,15 @@ namespace Gramb.Infrastructure.Migrations
                     b.HasOne("Gramb.Domain.Vaga", null)
                         .WithMany()
                         .HasForeignKey("VagaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Gramb.Domain.Alerta", b =>
+                {
+                    b.HasOne("Gramb.Domain.Carga", null)
+                        .WithMany()
+                        .HasForeignKey("CargaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

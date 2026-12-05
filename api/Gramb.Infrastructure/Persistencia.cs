@@ -68,8 +68,23 @@ public sealed class GrambDb(DbContextOptions<GrambDb> options) : DbContext(optio
         var atendimento = Tabela<Atendimento>("atendimentos");
         atendimento.HasIndex(x => x.AgendamentoId).IsUnique();
         atendimento.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
-        Tabela<OutboxSync>("outbox_sync").HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
-        Tabela<Indicador>("indicadores").HasIndex(x => new { x.ItemId, x.Unidade, x.Geres }).IsUnique();
+        var outbox = Tabela<OutboxSync>("outbox_sync");
+        outbox.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
+        outbox.HasIndex(x => new { x.Situacao, x.Proxima });
+
+        var indicador = Tabela<Indicador>("indicadores");
+        indicador.HasIndex(x => new { x.ItemId, x.Unidade, x.Geres, x.Competencia }).IsUnique();
+        indicador.Property(x => x.Score).HasPrecision(12, 4);
+
+        var limiar = Tabela<Limiar>("limiares");
+        limiar.HasIndex(x => x.Nome).IsUnique();
+        limiar.Property(x => x.Valor).HasPrecision(8, 4);
+
+        var alerta = Tabela<Alerta>("alertas");
+        alerta.HasIndex(x => new { x.CargaId, x.ItemId, x.Unidade, x.Geres }).IsUnique();
+        alerta.HasIndex(x => new { x.Geres, x.CriadoEm });
+        alerta.Property(x => x.Score).HasPrecision(12, 4);
+        alerta.HasOne<Carga>().WithMany().HasForeignKey(x => x.CargaId);
 
         Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> Tabela<T>(string nome) where T : class =>
             model.Entity<T>().ToTable(nome);

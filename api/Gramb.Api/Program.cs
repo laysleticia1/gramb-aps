@@ -23,6 +23,11 @@ if (string.IsNullOrWhiteSpace(senha) || senha.Length < 12)
     throw new InvalidOperationException("Configure GRAMB_DEMO_PASSWORD com pelo menos 12 caracteres.");
 var sessao = new SessaoToken(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(chave)),
     builder.Environment.IsDevelopment());
+var parametros = builder.Configuration.GetSection("Parametros").Get<Parametros>()
+    ?? throw new InvalidOperationException("Configure a seção Parametros no appsettings.json.");
+parametros.Validar();
+builder.Services.AddSingleton(parametros);
+builder.Services.AddSingleton<ParametroService>();
 builder.Services.AddSingleton(sessao);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
@@ -42,6 +47,10 @@ builder.Services.AddScoped<AtendimentoService>();
 builder.Services.AddScoped<AgendaService>();
 builder.Services.AddScoped<CotaService>();
 builder.Services.AddScoped<PainelService>();
+builder.Services.AddScoped<DiagnosticoService>();
+builder.Services.AddScoped<LimiarService>();
+builder.Services.AddScoped<AlertaService>();
+builder.Services.AddScoped<ExportacaoService>();
 builder.Services.AddScoped<CargaCmceService>();
 builder.Services.AddScoped<IValidator<SolicitacaoCmd>, SolicitacaoValidator>();
 builder.Services.AddScoped<IValidator<MarcacaoCmd>, MarcacaoValidator>();
@@ -129,6 +138,12 @@ await using (var scope = app.Services.CreateAsyncScope())
         var usuario = new Usuario(Guid.NewGuid(), conta.Login, "", conta.Perfil, conta.Territorio);
         db.Adicionar(usuario with { SenhaHash = hasher.HashPassword(usuario, senha) });
     }
+
+    // UC06 A2 / P-C03: limiares aprovados (70% e 1,30) gravados na primeira execução.
+    foreach (var (nome, valor) in new[] { (Limiar.OcupacaoMinima, parametros.OcupacaoMinimaPadrao),
+                 (Limiar.CoberturaMaxima, parametros.CoberturaMaximaPadrao) })
+        if (!db.Consultar<Limiar>().Any(x => x.Nome == nome))
+            db.Adicionar(new Limiar(Guid.NewGuid(), nome, valor));
 
     if (!db.Consultar<Paciente>().Any())
         for (var i = 1; i <= 6; i++)
