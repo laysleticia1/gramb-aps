@@ -1,40 +1,6 @@
 import { useState } from 'react'
-import { Aviso, Tabela, formatarData, useDados, type Catalogo, type Vaga } from '../components/dados'
-
-type Indicador = { item: string; unidade: string; geres: string; oferta: number; ocupacao: number;
-  fila: number; faltas: number; vagasLivres: number; taxaOcupacao: number | null }
-type Painel = { ultimaCarga: string | null; desatualizado: boolean; indicadores: Indicador[] }
-
-export function PainelPage() {
-  const [filtro, setFiltro] = useState('')
-  const { dados: catalogo } = useDados<Catalogo>('/solicitacoes/catalogo')
-  const { dados, erro, recarregar } = useDados<Painel>('/painel?item=' + filtro)
-  const linhas = dados?.indicadores
-  const totais = [
-    ['Vagas ofertadas', linhas?.reduce((n, x) => n + x.oferta, 0)],
-    ['Vagas livres no período', linhas?.reduce((n, x) => n + x.vagasLivres, 0)],
-    ['Aguardando marcação', linhas?.reduce((n, x) => n + x.fila, 0)],
-    ['Não comparecimentos', linhas?.reduce((n, x) => n + x.faltas, 0)],
-  ]
-  return <>
-    <h1>Painel de regulação</h1>
-    <p className="subtitulo">Oferta ambulatorial e fila por especialidade.</p>
-    <Aviso erro={erro} />
-    <div className="cards">{totais.map(([nome, valor]) => <article key={nome}><span>{nome}</span><strong>{valor ?? '—'}</strong></article>)}</div>
-    <section>
-      <div className="barra"><div><h2>Oferta por especialidade</h2>
-        <p className="subtitulo">{dados?.ultimaCarga ? 'Última carga ' + formatarData(dados.ultimaCarga) : 'Aguardando carga'}
-          {dados?.desatualizado ? ' · Dados desatualizados' : ''}</p></div>
-        <label>Especialidade<select value={filtro} onChange={e => setFiltro(e.target.value)}><option value="">Todas</option>
-          {catalogo?.itens.map(item => <option value={item.id} key={item.id}>{item.nome}</option>)}</select></label>
-        <button className="secundario" onClick={recarregar}>Atualizar</button>
-      </div>
-      {!erro && <Tabela colunas={['Especialidade', 'Unidade', 'Oferta', 'Ocupação', 'Fila']}
-        linhas={linhas?.map(x => [x.item, x.unidade, x.oferta, x.taxaOcupacao === null ? 'N/A' :
-          x.taxaOcupacao.toLocaleString('pt-BR', { style: 'percent' }), x.fila])} />}
-    </section>
-  </>
-}
+import { consulta } from '../api/http'
+import { Aviso, Tabela, formatarCompetencia, formatarData, useDados, type Catalogo, type Vaga } from '../components/dados'
 
 export function AgendasPage() {
   const [livres, setLivres] = useState(false)
@@ -46,14 +12,30 @@ export function AgendasPage() {
   </section></>
 }
 
-type Cota = { item: string; municipio: string | null; geres: string; competencia: string; quantidade: number; usadas: number; saldo: number }
+type Cota = { item: string; itemId: string; municipio: string | null; geres: string; competencia: string;
+  quantidade: number; usadas: number; saldo: number }
+type Cotas = { ultimaSincronizacao: string | null; desatualizada: boolean; competencias: string[]; territorios: string[]; cotas: Cota[] }
 
+/** UC21: cota, uso e saldo no escopo do perfil, com filtros de item, período e território (RF32, RF16). */
 export function ConsultaDeCotasPage() {
-  const { dados, erro } = useDados<Cota[]>('/cotas')
-  const [filtro, setFiltro] = useState('')
-  return <><h1>Cotas</h1><section><label>Filtrar por especialidade<input value={filtro} onChange={e => setFiltro(e.target.value)} /></label>
-    <Aviso erro={erro} />{!erro && <Tabela colunas={['Especialidade', 'Território', 'Competência', 'Cota', 'Utilizadas', 'Saldo']}
-      linhas={dados?.filter(x => x.item.toLocaleLowerCase().includes(filtro.toLocaleLowerCase()))
-        .map(x => [x.item, x.municipio ?? x.geres, x.competencia.slice(0, 7), x.quantidade, x.usadas, x.saldo])} />}
+  const [filtro, setFiltro] = useState({ item: '', competencia: '', territorio: '' })
+  const { dados: catalogo } = useDados<Catalogo>('/solicitacoes/catalogo')
+  const { dados, erro } = useDados<Cotas>('/cotas' + consulta(filtro))
+  const alterar = (campo: keyof typeof filtro) => (e: { target: { value: string } }) => setFiltro({ ...filtro, [campo]: e.target.value })
+  return <><h1>Cotas</h1>
+    {dados?.ultimaSincronizacao && <p className="subtitulo">Última sincronização com o CMCE: {formatarData(dados.ultimaSincronizacao)}</p>}
+    {dados?.desatualizada && <p className="aviso erro">Dados do CMCE indisponíveis ou desatualizados: exibindo a última sincronização.</p>}
+    <section><div className="filtros" role="search">
+      <label>Especialidade<select value={filtro.item} onChange={alterar('item')}><option value="">Todas</option>
+        {catalogo?.itens.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
+      <label>Competência<select value={filtro.competencia} onChange={alterar('competencia')}><option value="">Todas</option>
+        {dados?.competencias.map(c => <option key={c} value={c}>{formatarCompetencia(c)}</option>)}</select></label>
+      <label>Território<select value={filtro.territorio} onChange={alterar('territorio')}><option value="">Todos do meu escopo</option>
+        {dados?.territorios.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
+      <button type="button" className="secundario" onClick={() => setFiltro({ item: '', competencia: '', territorio: '' })}>Limpar filtros</button>
+    </div>
+    <Aviso erro={erro} />{!erro && <Tabela colunas={['Especialidade', 'Geres', 'Município', 'Competência', 'Cota', 'Utilizadas', 'Saldo']}
+      linhas={dados?.cotas.map(x => [x.item, x.geres, x.municipio ?? 'Cota regional', formatarCompetencia(x.competencia),
+        x.quantidade, x.usadas, x.saldo])} />}
   </section></>
 }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarData, nomeEstado, useDados, type Comprovante, type Entrada, type Solicitacao, type Vaga } from '../components/dados'
+import { Aviso, Tabela, formatarData, nomeEstado, nomeSync, useDados, type Comprovante, type Entrada, type Solicitacao, type Vaga } from '../components/dados'
 
 export function MarcacaoPage() {
   const { dados: fila, erro: erroFila, recarregar: atualizarFila } = useDados<Entrada[]>('/fila')
@@ -26,7 +26,8 @@ export function MarcacaoPage() {
 
   return <><h1>Marcação</h1><section><h2>Reservar vaga</h2>
     <Aviso erro={erro || erroFila || erroVagas} sucesso={comprovante ? 'Marcação confirmada.' : ''} />
-    {comprovante && <p><Link to={'/comprovantes?id=' + comprovante.id}>Abrir comprovante da marcação</Link></p>}
+    {comprovante && <p>Situação no CMCE: <strong>{nomeSync(comprovante.sincronizacao)}</strong> ·{' '}
+      <Link to={'/comprovantes?id=' + comprovante.id}>Abrir comprovante da marcação</Link></p>}
     <form onSubmit={marcar}>
       <label>Solicitação autorizada<select required name="solicitacaoId" value={solicitacaoId} onChange={e => setSolicitacaoId(e.target.value)}>
         <option value="">Selecione</option>{fila?.map(x => {
@@ -50,9 +51,9 @@ export function ComprovantePage() {
   return <><h1>Comprovantes</h1><section><Aviso erro={erro} />
     {id && dados?.length === 1 && dados[0].situacao !== 'Desmarcada' &&
       <button className="secundario sem-impressao" onClick={() => window.print()}>Imprimir comprovante</button>}
-    {!erro && <Tabela colunas={['Paciente', 'Especialidade', 'Unidade', 'Data e horário', 'Situação']}
+    {!erro && <Tabela colunas={['Paciente', 'Especialidade', 'Unidade', 'Data e horário', 'Situação', 'CMCE']}
       linhas={dados?.map(x => [x.paciente, x.item, x.unidade, formatarData(x.horario),
-        id ? nomeEstado(x.situacao) : <Link to={'?id=' + x.id}>{nomeEstado(x.situacao)}</Link>])} />}
+        id ? nomeEstado(x.situacao) : <Link to={'?id=' + x.id}>{nomeEstado(x.situacao)}</Link>, nomeSync(x.sincronizacao)])} />}
   </section></>
 }
 
@@ -83,33 +84,59 @@ export function DesmarcacaoPage() {
   </section></>
 }
 
+type MarcacaoDoDia = { id: string; paciente: string; item: string; horario: string; situacao: string;
+  automatico: boolean; motivo: string | null; podeCorrigir: boolean }
+type Resultado = { compareceu: '' | 'sim' | 'nao'; motivo: string }
+
+/** UC35 (marcações do dia, registro individual ou em lote) e UC36 (falta, motivo e correção da falta automática). */
 export function AtendimentoPage() {
-  const { dados, erro: falhaLista, recarregar } = useDados<Comprovante[]>('/comprovantes')
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Recife' }).format(new Date())
+  const [dia, setDia] = useState(hoje)
+  const { dados, erro: falhaLista, recarregar } = useDados<MarcacaoDoDia[]>('/atendimentos?dia=' + dia)
+  const [resultados, setResultados] = useState<Record<string, Resultado>>({})
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
   const [enviando, setEnviando] = useState(false)
-  async function registrar(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = e.currentTarget
-    const campos = new FormData(form)
+  const pendentes = dados?.filter(x => x.situacao === 'Ativa' && Date.parse(x.horario) <= Date.now()) ?? []
+  const escolhidos = Object.entries(resultados).filter(([, r]) => r.compareceu)
+  const alterar = (id: string, parte: Partial<Resultado>) =>
+    setResultados(atual => ({ ...atual, [id]: { ...(atual[id] ?? { compareceu: '', motivo: '' }), ...parte } }))
+
+  async function enviar(acao: () => Promise<unknown>, mensagem: string) {
     setErro(''); setSucesso(''); setEnviando(true)
-    try {
-      await api('/atendimentos/' + campos.get('id'), { compareceu: campos.get('compareceu') === 'sim' })
-      form.reset(); setSucesso('Atendimento atualizado.'); recarregar()
-    } catch (e) { setErro((e as Error).message) }
+    try { await acao(); setSucesso(mensagem); setResultados({}); recarregar() }
+    catch (e) { setErro((e as Error).message) } // E2: o formulário não é perdido
     finally { setEnviando(false) }
   }
+  const registrarLote = () => enviar(() => api('/atendimentos/lote', escolhidos.map(([id, r]) =>
+    ({ id, compareceu: r.compareceu === 'sim', motivo: r.motivo || null }))), escolhidos.length + ' registro(s) gravado(s).')
+  function corrigir(e: FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault()
+    const motivo = new FormData(e.currentTarget).get('motivo')
+    void enviar(() => api('/atendimentos/' + id + '/corrigir', { motivo }), 'Falta automática corrigida para atendimento realizado.')
+  }
 
-  return <><h1>Atendimento</h1><Aviso erro={erro || falhaLista} sucesso={sucesso} />
-    <section><form onSubmit={registrar}>
-      <label>Marcação<select name="id" required><option value="">Selecione</option>
-        {dados?.filter(x => x.situacao === 'Ativa' && Date.parse(x.horario) <= Date.now()).map(x =>
-          <option key={x.id} value={x.id}>{x.paciente} · {formatarData(x.horario)}</option>)}</select></label>
-      <label>Resultado<select name="compareceu"><option value="sim">Compareceu</option><option value="nao">Não compareceu</option></select></label>
-      <button disabled={enviando}>Registrar resultado</button>
-    </form></section><section><h2>Marcações da unidade</h2>
-      {!falhaLista && <Tabela colunas={['Paciente', 'Especialidade', 'Horário', 'Situação']}
-        linhas={dados?.map(x => [x.paciente, x.item, formatarData(x.horario), nomeEstado(x.situacao)])} />}
+  return <><h1>Atendimento</h1>
+    <p className="subtitulo">Sem registro até 48 h após o horário, o sistema registra a falta automaticamente; a unidade pode corrigi-la.</p>
+    <Aviso erro={erro || falhaLista} sucesso={sucesso} />
+    <section><div className="barra"><div><h2>Marcações do dia</h2></div>
+      <label>Dia<input type="date" value={dia} onChange={e => { setDia(e.target.value); setResultados({}) }} /></label>
+      <button className="secundario" onClick={recarregar}>Atualizar</button></div>
+      {!falhaLista && <Tabela colunas={['Paciente', 'Especialidade', 'Horário', 'Situação', 'Registro']}
+        linhas={dados?.map(x => [x.paciente, x.item, formatarData(x.horario),
+          <>{nomeEstado(x.situacao)}{x.automatico && <small> · automática</small>}{x.motivo && <small> · {x.motivo}</small>}</>,
+          pendentes.includes(x) ? <div className="registro">
+            <select aria-label={'Resultado de ' + x.paciente} value={resultados[x.id]?.compareceu ?? ''}
+              onChange={e => alterar(x.id, { compareceu: e.target.value as Resultado['compareceu'] })}>
+              <option value="">Sem registro</option><option value="sim">Compareceu</option><option value="nao">Não compareceu</option></select>
+            {resultados[x.id]?.compareceu === 'nao' && <input aria-label="Motivo da ausência" placeholder="Motivo, se conhecido"
+              maxLength={500} value={resultados[x.id]?.motivo ?? ''} onChange={e => alterar(x.id, { motivo: e.target.value })} />}
+          </div> : x.podeCorrigir ? <form className="registro" onSubmit={e => corrigir(e, x.id)}>
+            <input name="motivo" required maxLength={500} placeholder="Motivo da correção" aria-label="Motivo da correção" />
+            <button className="secundario" disabled={enviando}>Corrigir falta</button></form>
+            : Date.parse(x.horario) > Date.now() && x.situacao === 'Ativa' ? 'Horário ainda não chegou' : '—'])} />}
+      <div className="acoes"><button disabled={enviando || escolhidos.length === 0} onClick={() => void registrarLote()}>
+        Registrar {escolhidos.length || ''} resultado(s)</button></div>
     </section>
   </>
 }

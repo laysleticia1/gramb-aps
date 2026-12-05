@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../api/http'
+import { api, consulta } from '../api/http'
 import { Aviso, Tabela, formatarData, nomeEstado, useDados, type Catalogo, type Entrada, type Solicitacao } from '../components/dados'
 
 export function SolicitacaoPage() {
@@ -46,29 +46,60 @@ export function SolicitacaoPage() {
     </section></>
 }
 
+type Pendente = { id: string; paciente: string; item: string; itemId: string; prioridade: number; justificativa: string;
+  dadosClinicos: string; enviadaEm: string | null }
+type HistoricoPaciente = { eventos: { estado: string; autor: string; instante: string; motivo: string | null }[];
+  anteriores: { item: string; estado: string; motivo: string | null; inicio: string | null }[] }
+
+/** UC25: pendentes por prioridade e tempo (RF36), filtros, histórico do paciente (A1) e decisão concorrente (E1). */
 export function AvaliacaoPage() {
-  const { dados, erro: erroLista, recarregar } = useDados<Solicitacao[]>('/avaliacoes')
-  const [escolhida, setEscolhida] = useState<Solicitacao>()
+  const [filtro, setFiltro] = useState({ item: '', prioridade: '' })
+  const { dados: catalogo } = useDados<Catalogo>('/solicitacoes/catalogo')
+  const { dados, erro: erroLista, recarregar } = useDados<Pendente[]>('/avaliacoes' + consulta(filtro))
+  const [escolhida, setEscolhida] = useState<Pendente>()
+  const [historico, setHistorico] = useState<HistoricoPaciente>()
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
   const [enviando, setEnviando] = useState(false)
+  function escolher(x: Pendente) { setEscolhida(x); setHistorico(undefined); setErro(''); setSucesso('') }
+  async function verHistorico(id: string) {
+    try { setHistorico(await api<HistoricoPaciente>('/avaliacoes/' + id + '/historico')) }
+    catch (e) { setErro((e as Error).message) }
+  }
   async function decidir(e: FormEvent<HTMLFormElement>, id: string) {
     e.preventDefault()
     const campos = Object.fromEntries(new FormData(e.currentTarget))
     setErro(''); setSucesso(''); setEnviando(true)
     try {
       await api('/avaliacoes/' + id, campos)
-      setEscolhida(undefined); setSucesso('Decisão registrada.'); recarregar()
-    } catch (e) { setErro((e as Error).message) }
-    finally { setEnviando(false) }
+      setEscolhida(undefined); setSucesso('Decisão registrada.')
+    } catch (e) {
+      setErro((e as Error).message)
+      if ((e as Error).message.includes('já foi decidida')) setEscolhida(undefined)
+    }
+    finally { setEnviando(false); recarregar() }
   }
 
   return <><h1>Avaliação regulatória</h1><Aviso erro={erro || erroLista} sucesso={sucesso} />
-    <section><h2>Aguardando avaliação</h2>{!erroLista && <Tabela colunas={['Paciente', 'Especialidade', 'Prioridade', 'Ação']}
-      linhas={dados?.map(x => [x.paciente, x.item, x.prioridade,
-        <button className="secundario" onClick={() => setEscolhida(x)}>Avaliar</button>])} />}</section>
+    <section><div className="barra"><div><h2>Aguardando avaliação</h2>
+      <p className="subtitulo">Ordenadas por prioridade clínica e tempo de espera.</p></div>
+      <label>Especialidade<select value={filtro.item} onChange={e => setFiltro({ ...filtro, item: e.target.value })}>
+        <option value="">Todas</option>{catalogo?.itens.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
+      <label>Prioridade<select value={filtro.prioridade} onChange={e => setFiltro({ ...filtro, prioridade: e.target.value })}>
+        <option value="">Todas</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select></label>
+      <button className="secundario" onClick={recarregar}>Atualizar</button></div>
+      {!erroLista && <Tabela colunas={['Paciente', 'Especialidade', 'Prioridade', 'Enviada em', 'Ação']}
+      linhas={dados?.map(x => [x.paciente, x.item, x.prioridade, x.enviadaEm ? formatarData(x.enviadaEm) : '—',
+        <button className="secundario" onClick={() => escolher(x)}>Avaliar</button>])} />}</section>
     {escolhida && <section><h2>{escolhida.paciente} · {escolhida.item}</h2>
       <dl><dt>Justificativa</dt><dd>{escolhida.justificativa}</dd><dt>Dados clínicos fictícios</dt><dd>{escolhida.dadosClinicos}</dd></dl>
+      {!historico ? <button className="secundario" onClick={() => void verHistorico(escolhida.id)}>Consultar histórico do paciente</button>
+        : <><h3>Histórico desta solicitação</h3>
+          <Tabela colunas={['Estado', 'Autor', 'Data', 'Motivo']} linhas={historico.eventos.map(h =>
+            [nomeEstado(h.estado), h.autor, formatarData(h.instante), h.motivo ?? '—'])} />
+          <h3>Outras solicitações do paciente</h3>
+          <Tabela colunas={['Especialidade', 'Estado', 'Início', 'Motivo']} linhas={historico.anteriores.map(h =>
+            [h.item, nomeEstado(h.estado), h.inicio ? formatarData(h.inicio) : '—', h.motivo ?? '—'])} /></>}
       <form key={escolhida.id} onSubmit={e => void decidir(e, escolhida.id)}>
         <label>Decisão<select name="destino"><option value="Autorizada">Autorizar</option>
           <option value="Rejeitada">Rejeitar</option><option value="Retornada">Retornar</option></select></label>

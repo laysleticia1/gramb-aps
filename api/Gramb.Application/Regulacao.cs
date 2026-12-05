@@ -74,9 +74,54 @@ public sealed class SolicitacaoService(IRepositorio repo, EscopoPolicy escopo, A
     }
 }
 
+public sealed record PendenteDto(Guid Id, string Paciente, string Item, Guid ItemId, int Prioridade, string Justificativa,
+    string DadosClinicos, DateTimeOffset? EnviadaEm);
+public sealed record EventoDto(string Estado, string Autor, DateTimeOffset Instante, string? Motivo);
+public sealed record SolicitacaoAnteriorDto(string Item, string Estado, string? Motivo, DateTimeOffset? Inicio);
+public sealed record HistoricoPacienteDto(EventoDto[] Eventos, SolicitacaoAnteriorDto[] Anteriores);
+
 public sealed class AvaliacaoService(IRepositorio repo, EscopoPolicy escopo, FilaService fila,
     AuditoriaService auditoria, TimeProvider relogio)
 {
+    /// <summary>UC25: pendentes ordenadas por prioridade clínica e tempo de espera (RF36), com filtros por item e prioridade.</summary>
+    public async Task<PendenteDto[]> Pendentes(Sessao sessao, Guid? item, int? prioridade, CancellationToken ct)
+    {
+        escopo.Exigir(sessao, Perfil.MedicoRegulador);
+        var consulta = repo.Consultar<Solicitacao>().Where(x => x.Estado == Estado.AguardandoAvaliacao);
+        if (item is { } id) consulta = consulta.Where(x => x.ItemId == id);
+        if (prioridade is { } p) consulta = consulta.Where(x => x.Prioridade == p);
+        var linhas = (from solicitacao in consulta
+                      join paciente in repo.Consultar<Paciente>() on solicitacao.PacienteId equals paciente.Id
+                      join i in repo.Consultar<ItemAgendamento>() on solicitacao.ItemId equals i.Id
+                      select new PendenteDto(solicitacao.Id, paciente.Nome, i.Nome, i.Id, solicitacao.Prioridade,
+                          solicitacao.Justificativa, solicitacao.DadosClinicos,
+                          repo.Consultar<HistoricoEstado>().Where(h => h.SolicitacaoId == solicitacao.Id &&
+                              h.Estado == Estado.AguardandoAvaliacao).Max(h => (DateTimeOffset?)h.Instante)))
+            .ToArray().OrderByDescending(x => x.Prioridade).ThenBy(x => x.EnviadaEm).ToArray();
+        foreach (var linha in linhas) auditoria.Registrar(sessao.Login, "Consultar solicitação", linha.Id);
+        await repo.Salvar(ct);
+        return linhas;
+    }
+
+    /// <summary>UC25 A1: o médico consulta o histórico do paciente antes de decidir (acesso registrado, RNF14).</summary>
+    public async Task<HistoricoPacienteDto> HistoricoPaciente(Sessao sessao, Guid id, CancellationToken ct)
+    {
+        escopo.Exigir(sessao, Perfil.MedicoRegulador);
+        var solicitacao = repo.Consultar<Solicitacao>().SingleOrDefault(x => x.Id == id)
+            ?? throw new RegraException("Solicitação não encontrada.");
+        var eventos = repo.Consultar<HistoricoEstado>().Where(x => x.SolicitacaoId == id).OrderBy(x => x.Instante)
+            .Select(x => new EventoDto(x.Estado.ToString(), x.Autor, x.Instante, x.Motivo)).ToArray();
+        var anteriores = (from s in repo.Consultar<Solicitacao>()
+                          join i in repo.Consultar<ItemAgendamento>() on s.ItemId equals i.Id
+                          where s.PacienteId == solicitacao.PacienteId && s.Id != id
+                          select new SolicitacaoAnteriorDto(i.Nome, s.Estado.ToString(), s.Motivo,
+                              repo.Consultar<HistoricoEstado>().Where(h => h.SolicitacaoId == s.Id).Min(h => (DateTimeOffset?)h.Instante)))
+            .ToArray().OrderByDescending(x => x.Inicio).ToArray();
+        auditoria.Registrar(sessao.Login, "Consultar histórico do paciente", solicitacao.PacienteId);
+        await repo.Salvar(ct);
+        return new(eventos, anteriores);
+    }
+
     public async Task Decidir(Sessao sessao, Guid id, DecisaoCmd cmd, CancellationToken ct)
     {
         escopo.Exigir(sessao, Perfil.MedicoRegulador);
@@ -84,6 +129,9 @@ public sealed class AvaliacaoService(IRepositorio repo, EscopoPolicy escopo, Fil
             throw new RegraException("Decisão inválida.");
         var solicitacao = repo.Consultar<Solicitacao>().SingleOrDefault(x => x.Id == id)
             ?? throw new RegraException("Solicitação não encontrada.");
+        // UC25 E1: já decidida por outro regulador (o token de concorrência em Estado cobre a decisão simultânea).
+        if (solicitacao.Estado != Estado.AguardandoAvaliacao)
+            throw new RegraException("Esta solicitação já foi decidida por outro regulador. A lista foi recarregada.");
         var agora = relogio.GetUtcNow();
         var anterior = solicitacao.Estado.ToString();
         repo.Adicionar(solicitacao.Transitar(cmd.Destino, sessao.Login, agora, cmd.Motivo?.Trim()));

@@ -67,10 +67,17 @@ public sealed class SolicitacaoController(SolicitacaoService solicitacoes, IVali
 }
 
 [ApiController, Route("api/avaliacoes")]
-public sealed class AvaliacaoController(SolicitacaoService solicitacoes, AvaliacaoService avaliacao) : ControllerBase
+public sealed class AvaliacaoController(AvaliacaoService avaliacao) : ControllerBase
 {
+    /// <summary>UC25: pendentes ordenadas por prioridade e tempo, com filtros por item e prioridade.</summary>
     [HttpGet]
-    public Task<SolicitacaoDto[]> Listar(CancellationToken ct) => solicitacoes.Listar(User.ObterSessao(), true, ct);
+    public Task<PendenteDto[]> Listar(Guid? item, int? prioridade, CancellationToken ct) =>
+        avaliacao.Pendentes(User.ObterSessao(), item, prioridade, ct);
+
+    /// <summary>UC25 A1: histórico do paciente.</summary>
+    [HttpGet("{id:guid}/historico")]
+    public Task<HistoricoPacienteDto> Historico(Guid id, CancellationToken ct) =>
+        avaliacao.HistoricoPaciente(User.ObterSessao(), id, ct);
 
     [HttpPost("{id:guid}")]
     public async Task<IActionResult> Decidir(Guid id, DecisaoCmd cmd, CancellationToken ct)
@@ -120,13 +127,37 @@ public sealed class ComprovanteController(ComprovanteService comprovante) : Cont
 [ApiController, Route("api/atendimentos")]
 public sealed class AtendimentoController(AtendimentoService atendimento) : ControllerBase
 {
-    public sealed record AtendimentoCmd(bool? Compareceu);
+    public sealed record AtendimentoCmd(bool? Compareceu, string? Motivo);
+    public sealed record CorrecaoCmd(string? Motivo);
+
+    /// <summary>UC35 passo 1: marcações do dia da unidade.</summary>
+    [HttpGet]
+    public Task<AtendimentoDto[]> Listar(DateOnly? dia, CancellationToken ct) => atendimento.Listar(User.ObterSessao(), dia, ct);
 
     [HttpPost("{id:guid}")]
     public async Task<IActionResult> Registrar(Guid id, AtendimentoCmd cmd, CancellationToken ct)
     {
         if (cmd.Compareceu is not { } presente) return UnprocessableEntity(new { detail = "Informe se houve comparecimento." });
-        await atendimento.Registrar(User.ObterSessao(), id, presente, ct);
+        if (cmd.Motivo?.Length > 500) return UnprocessableEntity(new { detail = "O motivo deve ter até 500 caracteres." });
+        await atendimento.Registrar(User.ObterSessao(), id, presente, ct, cmd.Motivo);
+        return NoContent();
+    }
+
+    /// <summary>UC35 A1: registro em lote ao fim do dia.</summary>
+    [HttpPost("lote")]
+    public async Task<IActionResult> RegistrarLote(RegistroAtendimentoCmd[] registros, CancellationToken ct)
+    {
+        if (registros.Any(x => x.Motivo?.Length > 500))
+            return UnprocessableEntity(new { detail = "O motivo deve ter até 500 caracteres." });
+        return Ok(new { registrados = await atendimento.RegistrarLote(User.ObterSessao(), registros, ct) });
+    }
+
+    /// <summary>UC36 A2 / P-C11: correção da falta automática pela unidade.</summary>
+    [HttpPost("{id:guid}/corrigir")]
+    public async Task<IActionResult> Corrigir(Guid id, CorrecaoCmd cmd, CancellationToken ct)
+    {
+        if (cmd.Motivo?.Length > 500) return UnprocessableEntity(new { detail = "O motivo deve ter até 500 caracteres." });
+        await atendimento.CorrigirFalta(User.ObterSessao(), id, cmd.Motivo, ct);
         return NoContent();
     }
 }
@@ -141,14 +172,81 @@ public sealed class AgendaController(AgendaService agenda) : ControllerBase
 [ApiController, Route("api/cotas")]
 public sealed class CotaController(CotaService cota) : ControllerBase
 {
+    /// <summary>UC21: cota, uso e saldo com filtros de item, competência e território.</summary>
     [HttpGet]
-    public object Listar() => cota.Listar(User.ObterSessao());
+    public CotasDto Listar([FromQuery] FiltroCota filtro) => cota.Listar(User.ObterSessao(), filtro);
 }
 
+/// <summary>UC01, UC02, UC03, UC05, UC11, UC12 e UC13 (Arquitetura 5.2): só leitura de Indicador.</summary>
 [ApiController, Route("api/painel")]
-public sealed class PainelController(PainelService painel, IConfiguration config) : ControllerBase
+public sealed class PainelController(PainelService painel) : ControllerBase
 {
     [HttpGet]
-    public object Consultar(Guid? item, string? unidade) =>
-        painel.Consultar(User.ObterSessao(), item, unidade, config.GetValue("Painel:ValidadeHoras", 48.0));
+    public Task<PainelDto> Consultar([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        painel.Consultar(User.ObterSessao(), filtro, ct);
+
+    [HttpGet("opcoes")]
+    public OpcoesPainelDto Opcoes() => painel.Opcoes(User.ObterSessao());
+
+    [HttpGet("historico")]
+    public Task<HistoricoDto> Historico([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        painel.Historico(User.ObterSessao(), filtro, ct);
+
+    [HttpGet("medias-fila")]
+    public Task<MediasFilaDto> MediasFila([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        painel.MediasFila(User.ObterSessao(), filtro, ct);
+
+    [HttpGet("oferta-territorial")]
+    public Task<OfertaTerritorialDto> OfertaTerritorial([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        painel.OfertaTerritorial(User.ObterSessao(), filtro, ct);
+
+    [HttpGet("perdas")]
+    public Task<PerdasDto> Perdas([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        painel.Perdas(User.ObterSessao(), filtro, ct);
+}
+
+/// <summary>UC04: score de risco e diagnóstico assistencial.</summary>
+[ApiController, Route("api/diagnostico")]
+public sealed class DiagnosticoController(DiagnosticoService diagnostico) : ControllerBase
+{
+    [HttpGet]
+    public Task<DiagnosticoDto> Consultar([FromQuery] FiltroPainel filtro, CancellationToken ct) =>
+        diagnostico.Consultar(User.ObterSessao(), filtro, ct);
+}
+
+/// <summary>UC06: configurar limiares (Gestor GRAMB).</summary>
+[ApiController, Route("api/limiares")]
+public sealed class LimiarController(LimiarService limiares) : ControllerBase
+{
+    [HttpGet]
+    public LimiaresDto Obter() => limiares.Obter(User.ObterSessao());
+
+    [HttpPost]
+    public Task<LimiaresDto> Atualizar(LimiaresCmd cmd, CancellationToken ct) => limiares.Atualizar(User.ObterSessao(), cmd, ct);
+}
+
+/// <summary>UC07: área de alertas das especialidades críticas.</summary>
+[ApiController, Route("api/alertas")]
+public sealed class AlertaController(AlertaService alertas) : ControllerBase
+{
+    [HttpGet]
+    public AlertasDto Listar() => alertas.Listar(User.ObterSessao());
+
+    [HttpPost("{id:guid}/abrir")]
+    public Task<AlertaDto> Abrir(Guid id, CancellationToken ct) => alertas.Abrir(User.ObterSessao(), id, ct);
+}
+
+/// <summary>UC08: exportar o painel filtrado em PDF ou planilha, só com dados agregados (AD11, RNF04).</summary>
+[ApiController, Route("api/exportacao")]
+public sealed class ExportacaoController(ExportacaoService exportacao) : ControllerBase
+{
+    [HttpGet("formatos")]
+    public string[] Formatos() => exportacao.Formatos;
+
+    [HttpGet]
+    public async Task<IActionResult> Exportar([FromQuery] FiltroPainel filtro, string formato, CancellationToken ct)
+    {
+        var arquivo = await exportacao.Exportar(User.ObterSessao(), filtro, formato, ct);
+        return File(arquivo.Conteudo, arquivo.TipoConteudo, arquivo.Nome);
+    }
 }
