@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarData, nomeEstado, nomeSync, useDados, type Comprovante, type Entrada, type Solicitacao, type Vaga } from '../components/dados'
+import { Aviso, Tabela, formatarData, nomeEstado, nomeSync, useDados, type Comprovante, type Entrada, type Fila, type Solicitacao, type Vaga } from '../components/dados'
 
 export function MarcacaoPage() {
-  const { dados: fila, erro: erroFila, recarregar: atualizarFila } = useDados<Entrada[]>('/fila')
+  const { dados: dadosFila, erro: erroFila, recarregar: atualizarFila } = useDados<Fila>('/fila?tamanho=200')
+  const fila: Entrada[] | undefined = dadosFila?.entradas
   const { dados: vagas, erro: erroVagas, recarregar: atualizarVagas } = useDados<Vaga[]>('/agendas?apenasLivres=true')
   const { dados: solicitacoes } = useDados<Solicitacao[]>('/solicitacoes')
   const [solicitacaoId, setSolicitacaoId] = useState('')
@@ -49,8 +50,11 @@ export function ComprovantePage() {
   const id = params.get('id')
   const { dados, erro } = useDados<Comprovante[]>('/comprovantes' + (id ? '?id=' + encodeURIComponent(id) : ''))
   return <><h1>Comprovantes</h1><section><Aviso erro={erro} />
-    {id && dados?.length === 1 && dados[0].situacao !== 'Desmarcada' &&
-      <button className="secundario sem-impressao" onClick={() => window.print()}>Imprimir comprovante</button>}
+    {id && dados?.length === 1 && dados[0].situacao !== 'Desmarcada' && <>
+      <dl><dt>Local</dt><dd>{dados[0].unidade} · {dados[0].endereco ??
+        <span className="aviso erro">Endereço da unidade não cadastrado: confirme o local com a unidade (E1).</span>}</dd>
+        <dt>Orientações</dt><dd>{dados[0].orientacoes}</dd></dl>
+      <button className="secundario sem-impressao" onClick={() => window.print()}>Imprimir comprovante</button></>}
     {!erro && <Tabela colunas={['Paciente', 'Especialidade', 'Unidade', 'Data e horário', 'Situação', 'CMCE']}
       linhas={dados?.map(x => [x.paciente, x.item, x.unidade, formatarData(x.horario),
         id ? nomeEstado(x.situacao) : <Link to={'?id=' + x.id}>{nomeEstado(x.situacao)}</Link>, nomeSync(x.sincronizacao)])} />}

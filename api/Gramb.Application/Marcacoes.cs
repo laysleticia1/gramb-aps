@@ -2,7 +2,7 @@ using Gramb.Domain;
 
 namespace Gramb.Application;
 
-public sealed class ComprovanteService(IRepositorio repo, EscopoPolicy escopo, AuditoriaService auditoria)
+public sealed class ComprovanteService(IRepositorio repo, EscopoPolicy escopo, AuditoriaService auditoria, ParametroService parametros)
 {
     public async Task<ComprovanteDto[]> Listar(Sessao sessao, Guid? id, CancellationToken ct)
     {
@@ -20,17 +20,22 @@ public sealed class ComprovanteService(IRepositorio repo, EscopoPolicy escopo, A
                       select new ComprovanteDto(marcacao.Id, paciente.Nome, item.Nome, agenda.Unidade,
                           vaga.Horario, marcacao.Situacao,
                           // UC31 E3 / RNF07: estado da sincronização com o CMCE (último evento do Outbox).
-                          repo.Consultar<OutboxSync>().Where(o => o.AgendamentoId == marcacao.Id)
-                              .OrderByDescending(o => o.Inicial).Select(o => (SituacaoSync?)o.Situacao).FirstOrDefault()))
-                      .ToArray();
+                          repo.Consultar<OutboxSync>().Where(o => o.AlvoId == marcacao.Id)
+                              .OrderByDescending(o => o.Inicial).Select(o => (SituacaoSync?)o.Situacao).FirstOrDefault(),
+                          null, null))
+                      .ToArray()
+                      // UC32 passo 2 (RF44): endereço e orientações; sem endereço, a tela emite com aviso (E1).
+                      .Select(x => x with { Endereco = ReferenciaDemo.EnderecoDaUnidade.GetValueOrDefault(x.Unidade),
+                          Orientacoes = parametros.Valores.OrientacoesComprovante }).ToArray();
         foreach (var linha in linhas) auditoria.Registrar(sessao.Login, "Consultar marcação", linha.Id);
         await repo.Salvar(ct);
         return linhas;
     }
 }
 
-public sealed class MarcacaoService(IRepositorio repo, EscopoPolicy escopo, FilaService fila,
-    ComprovanteService comprovante, AuditoriaService auditoria, TimeProvider relogio)
+public sealed partial class MarcacaoService(IRepositorio repo, EscopoPolicy escopo, FilaService fila,
+    ComprovanteService comprovante, AuditoriaService auditoria, NotificacaoService notificacoes, ParametroService parametros,
+    TimeProvider relogio)
 {
     public async Task<ComprovanteDto> Marcar(Sessao sessao, MarcacaoCmd cmd, CancellationToken ct)
     {
@@ -47,6 +52,7 @@ public sealed class MarcacaoService(IRepositorio repo, EscopoPolicy escopo, Fila
         var agora = relogio.GetUtcNow();
         if (agenda.ItemId != solicitacao.ItemId || vaga.Horario <= agora)
             throw new RegraException("A vaga deve ser futura e corresponder ao item solicitado.");
+        if (agenda.Status != StatusAgenda.Aceita) throw new RegraException("A agenda dessa vaga ainda não foi registrada pela Central (UC17).");
         var cota = repo.Consultar<Cota>().SingleOrDefault(x => x.ItemId == agenda.ItemId &&
             x.Competencia == agenda.Competencia && x.Geres == agenda.Geres && x.Municipio == solicitacao.Municipio)
             ?? throw new RegraException("Não há cota municipal para esse item e competência.");
@@ -70,20 +76,29 @@ public sealed class MarcacaoService(IRepositorio repo, EscopoPolicy escopo, Fila
         var marcacao = Obter<Agendamento>(repo.Consultar<Agendamento>().Where(x => x.Id == id));
         var solicitacao = Obter<Solicitacao>(repo.Consultar<Solicitacao>().Where(x => x.Id == marcacao.SolicitacaoId));
         escopo.Municipio(sessao, solicitacao.Municipio);
-        if (marcacao.Situacao != SituacaoMarcacao.Ativa) throw new RegraException("A marcação não está ativa.");
+        DevolverAFila(sessao.Login, marcacao, solicitacao, motivo.Trim(), Agendamento.OrigemMunicipio);
+        await repo.Salvar(ct);
+    }
+
+    /// <summary>
+    /// UC33 (e UC34 A1): libera a vaga, restitui a cota e devolve o paciente à fila com a autorização original (RN10, UC30).
+    /// A origem distingue a desmarcação do município da que vem de alteração de agenda (UC33 A1).
+    /// </summary>
+    internal void DevolverAFila(string autor, Agendamento marcacao, Solicitacao solicitacao, string motivo, string origem)
+    {
         var vaga = Obter<Vaga>(repo.Consultar<Vaga>().Where(x => x.Id == marcacao.VagaId));
         var cota = Obter<Cota>(repo.Consultar<Cota>().Where(x => x.Id == marcacao.CotaId));
         var entrada = Obter<EntradaFila>(repo.Consultar<EntradaFila>().Where(x => x.SolicitacaoId == solicitacao.Id));
         var agora = relogio.GetUtcNow();
 
+        marcacao.Encerrar(origem, motivo); // UC33 E1: marcação já atendida não é desmarcada
         vaga.Liberar();
         cota.Restituir();
         fila.Alterar(entrada, true);
-        marcacao.Situacao = SituacaoMarcacao.Desmarcada;
-        repo.Adicionar(solicitacao.Transitar(Estado.Autorizada, sessao.Login, agora, motivo.Trim()));
-        repo.Adicionar(new OutboxSync(Guid.NewGuid(), id, "desmarcar", agora));
-        auditoria.Registrar(sessao.Login, "Desmarcar", id, SituacaoMarcacao.Ativa.ToString());
-        await repo.Salvar(ct);
+        repo.Adicionar(solicitacao.Transitar(Estado.Autorizada, autor, agora, motivo));
+        repo.Adicionar(new OutboxSync(Guid.NewGuid(), marcacao.Id, "desmarcar", agora));
+        auditoria.Registrar(autor, origem == Agendamento.OrigemMunicipio ? "Desmarcar" : "Desmarcar por alteração de agenda",
+            marcacao.Id, SituacaoMarcacao.Ativa.ToString(), $"{SituacaoMarcacao.Desmarcada}; origem: {origem}");
     }
 
     internal static T Obter<T>(IQueryable<T> consulta) where T : class =>
