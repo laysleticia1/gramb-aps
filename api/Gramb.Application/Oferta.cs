@@ -47,33 +47,20 @@ public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelSe
     {
         escopo.Exigir(sessao, Perfil.GestorGramb);
         if (string.IsNullOrWhiteSpace(cmd.Justificativa)) throw new RegraException("Informe a justificativa do remanejamento (RF33)."); // E3
-        if (cmd.Quantidade <= 0) throw new RegraException("Informe uma quantidade positiva.");
-        if (cmd.Origem == cmd.Destino) throw new RegraException("Origem e destino devem ser diferentes.");
         var regionais = Regionais(cmd.ItemId, cmd.Competencia);
         var municipais = Municipais(cmd.ItemId, cmd.Competencia);
-        var origemRegional = regionais.FirstOrDefault(x => x.Geres == cmd.Origem);
-        var origemMunicipal = municipais.FirstOrDefault(x => x.Municipio == cmd.Origem);
-        if (origemRegional is null && origemMunicipal is null) throw new RegraException("A origem não tem cota nesse item e período.");
+        var (origemRegional, origemMunicipal, geresDestino) = ValidarMovimento(cmd, regionais, municipais);
         // RN07: cada movimento tira q da origem e soma q ao destino do mesmo nível, então o total do item é preservado.
         var envolvidas = new HashSet<string>();
 
         if (origemRegional is not null)
         {
-            if (!GeresConhecidas().Contains(cmd.Destino)) throw new RegraException("Remaneje entre Geres ou entre municípios.");
-            var distribuido = municipais.Where(x => x.Geres == origemRegional.Geres).Sum(x => x.Quantidade);
-            if (cmd.Quantidade > origemRegional.Quantidade - distribuido) // E1
-                throw new RegraException($"A {cmd.Origem} só tem {origemRegional.Quantidade - distribuido} vaga(s) não distribuída(s).");
             var destino = regionais.FirstOrDefault(x => x.Geres == cmd.Destino) ?? Nova(cmd.ItemId, cmd.Competencia, cmd.Destino, null);
             Mover(sessao, origemRegional, destino, cmd);
             envolvidas.UnionWith([origemRegional.Geres, destino.Geres]);
         }
         else
         {
-            var geresDestino = ReferenciaDemo.MunicipiosPorGeres.FirstOrDefault(x => x.Value.Contains(cmd.Destino)).Key
-                ?? municipais.FirstOrDefault(x => x.Municipio == cmd.Destino)?.Geres
-                ?? throw new RegraException("Remaneje entre Geres ou entre municípios.");
-            if (cmd.Quantidade > origemMunicipal!.Quantidade - origemMunicipal.Usadas) // E1
-                throw new RegraException($"{cmd.Origem} só tem {origemMunicipal.Quantidade - origemMunicipal.Usadas} vaga(s) não usada(s).");
             var destino = municipais.FirstOrDefault(x => x.Municipio == cmd.Destino) ?? Nova(cmd.ItemId, cmd.Competencia, geresDestino, cmd.Destino);
             if (origemMunicipal.Geres != geresDestino)
             {
@@ -97,7 +84,11 @@ public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelSe
     {
         escopo.Exigir(sessao, Perfil.GestorGeres);
         if (string.IsNullOrWhiteSpace(cmd.Justificativa)) throw new RegraException("Informe a justificativa da sugestão.");
-        if (cmd.Quantidade <= 0) throw new RegraException("Informe uma quantidade positiva.");
+        // V19: a sugestão segue as mesmas regras do remanejamento, para o Gestor GRAMB não receber algo que seria recusado.
+        var (origemRegional, origemMunicipal, _) = ValidarMovimento(cmd, Regionais(cmd.ItemId, cmd.Competencia),
+            Municipais(cmd.ItemId, cmd.Competencia));
+        if ((origemRegional ?? origemMunicipal)!.Geres != sessao.Territorio) // RF16: só sugere a partir da própria Geres
+            throw new UnauthorizedAccessException();
         var item = repo.Consultar<ItemAgendamento>().Where(x => x.Id == cmd.ItemId).Select(x => x.Nome).FirstOrDefault()
             ?? throw new RegraException("Item de agendamento inválido.");
         notificacoes.Notificar(Perfil.GestorGramb, null, "Sugestão de remanejamento",
@@ -105,6 +96,36 @@ public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelSe
             $"({cmd.Competencia:MM/yyyy}). Justificativa: {cmd.Justificativa.Trim()}");
         auditoria.Registrar(sessao.Login, "Sugerir remanejamento", cmd.ItemId, null, $"{cmd.Origem} → {cmd.Destino}: {cmd.Quantidade}");
         await repo.Salvar(ct);
+    }
+
+    /// <summary>
+    /// UC22 E1: quantidade positiva, origem ≠ destino, mesmo nível (Geres→Geres ou município→município) e origem com saldo
+    /// não distribuído (Geres) ou não usado (município). Devolve a cota de origem e a Geres do destino.
+    /// </summary>
+    private (Cota? OrigemRegional, Cota? OrigemMunicipal, string GeresDestino) ValidarMovimento(RemanejamentoCmd cmd,
+        Cota[] regionais, Cota[] municipais)
+    {
+        if (cmd.Quantidade <= 0) throw new RegraException("Informe uma quantidade positiva.");
+        if (cmd.Origem == cmd.Destino) throw new RegraException("Origem e destino devem ser diferentes.");
+        var origemRegional = regionais.FirstOrDefault(x => x.Geres == cmd.Origem);
+        var origemMunicipal = municipais.FirstOrDefault(x => x.Municipio == cmd.Origem);
+        if (origemRegional is null && origemMunicipal is null) throw new RegraException("A origem não tem cota nesse item e período.");
+
+        if (origemRegional is not null)
+        {
+            if (!GeresConhecidas().Contains(cmd.Destino)) throw new RegraException("Remaneje entre Geres ou entre municípios.");
+            var distribuido = municipais.Where(x => x.Geres == origemRegional.Geres).Sum(x => x.Quantidade);
+            if (cmd.Quantidade > origemRegional.Quantidade - distribuido) // E1
+                throw new RegraException($"A {cmd.Origem} só tem {origemRegional.Quantidade - distribuido} vaga(s) não distribuída(s).");
+            return (origemRegional, null, cmd.Destino);
+        }
+
+        var geresDestino = ReferenciaDemo.MunicipiosPorGeres.FirstOrDefault(x => x.Value.Contains(cmd.Destino)).Key
+            ?? municipais.FirstOrDefault(x => x.Municipio == cmd.Destino)?.Geres
+            ?? throw new RegraException("Remaneje entre Geres ou entre municípios.");
+        if (cmd.Quantidade > origemMunicipal!.Quantidade - origemMunicipal.Usadas) // E1
+            throw new RegraException($"{cmd.Origem} só tem {origemMunicipal.Quantidade - origemMunicipal.Usadas} vaga(s) não usada(s).");
+        return (null, origemMunicipal, geresDestino);
     }
 
     private void Mover(Sessao sessao, Cota origem, Cota destino, RemanejamentoCmd cmd)

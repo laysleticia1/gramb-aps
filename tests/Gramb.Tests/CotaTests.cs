@@ -69,8 +69,19 @@ public sealed class CotaTests
     {
         var (servico, repo) = Cenario();
         repo.Adicionar(new ItemAgendamento(Item, "Cardiologia"));
+        await servico.Liberar(Gramb, Cmd(false, (ReferenciaDemo.Geres, 6), (ReferenciaDemo.GeresII, 2)), default);
+        await servico.Distribuir(Geres, Cmd(false, (ReferenciaDemo.Municipio, 4)), default);
+        var antes = repo.Consultar<Notificacao>().Count();
+
+        // V19: mesmas regras do remanejamento — nível misto, origem = destino, sem saldo e origem de outra Geres são recusados.
+        await Assert.ThrowsAsync<RegraException>(() => servico.Sugerir(Geres, Mover(ReferenciaDemo.Municipio, ReferenciaDemo.Geres, 1), default));
+        await Assert.ThrowsAsync<RegraException>(() => servico.Sugerir(Geres, Mover(ReferenciaDemo.Municipio, ReferenciaDemo.Municipio, 1), default));
+        await Assert.ThrowsAsync<RegraException>(() => servico.Sugerir(Geres, Mover(ReferenciaDemo.Municipio, ReferenciaDemo.MunicipioB, 5), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => servico.Sugerir(Geres, Mover(ReferenciaDemo.GeresII, ReferenciaDemo.Geres, 1), default));
+        Assert.Equal(antes, repo.Consultar<Notificacao>().Count());
+
         await servico.Sugerir(Geres, Mover(ReferenciaDemo.Municipio, ReferenciaDemo.MunicipioB, 2), default);
-        var aviso = Assert.Single(repo.Consultar<Notificacao>());
+        var aviso = Assert.Single(repo.Consultar<Notificacao>().Where(x => x.Destino == Perfil.GestorGramb));
         Assert.Equal(Perfil.GestorGramb, aviso.Destino);
         Assert.Contains("Cardiologia", aviso.Mensagem);
     }
