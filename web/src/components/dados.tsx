@@ -23,19 +23,21 @@ export const formatarCompetencia = (valor?: string | null) => valor
   ? new Date(valor + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }) : '—'
 
 export function useDados<T>(path: string) {
-  const [dados, setDados] = useState<T>()
+  // Guarda o caminho de origem: ao trocar de caminho, o render seguinte não pode receber
+  // a resposta do caminho anterior (formato diferente), antes de o efeito limpar o estado.
+  const [carga, setCarga] = useState<{ path: string; dados: T }>()
   const [erro, setErro] = useState('')
   const [revisao, setRevisao] = useState(0)
   useEffect(() => {
     const controle = new AbortController()
     setErro('')
-    setDados(undefined)
-    api<T>(path, undefined, controle.signal).then(setDados).catch((e: Error) => {
+    setCarga(undefined)
+    api<T>(path, undefined, controle.signal).then(dados => setCarga({ path, dados })).catch((e: Error) => {
       if (!controle.signal.aborted) setErro(e.message)
     })
     return () => controle.abort()
   }, [path, revisao])
-  return { dados, erro, recarregar: () => setRevisao(n => n + 1) }
+  return { dados: carga?.path === path ? carga.dados : undefined, erro, recarregar: () => setRevisao(n => n + 1) }
 }
 
 export function Aviso({ erro, sucesso }: { erro?: string; sucesso?: string }) {
