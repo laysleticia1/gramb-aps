@@ -1,0 +1,56 @@
+' Figura S22 – Sequência de projeto do UC22 Remanejar vagas disponíveis. Classes: RemanejamentoPage → CotaController → CotaService; entidades: Cota, Auditoria, Notificacao.
+@startuml S22_UC22
+title S22 – UC22 Remanejar vagas disponíveis
+autonumber
+actor "Gestor GRAMB" as Gramb
+actor "Gestor Geres" as Geres
+boundary "RemanejamentoPage\n«React Page»" as Page
+control "CotaController\n«RestController»" as Ctrl
+control "CotaService\n«Service»" as Svc
+control "AuditoriaService\n«Service»" as Aud
+control "NotificacaoService\n«Service»" as Notif
+database "CotaRepository" as Cotas
+
+Gramb -> Page : consulta os saldos (UC21)
+Page -> Ctrl : GET /api/cotas/remanejamento?item=&competencia=
+Ctrl -> Svc : Saldos(sessao, item, competencia)
+Svc -> Cotas : cotas regionais e municipais
+Svc --> Page : saldo não distribuído (Geres) e não usado (município)
+Gramb -> Page : origem, destino, quantidade e justificativa
+Page -> Ctrl : POST /api/cotas/remanejamento
+Ctrl -> Svc : Remanejar(sessao, RemanejamentoCmd)
+alt E3 (passo 4): justificativa não informada (RF33)
+  Svc --> Ctrl : RegraException
+  Ctrl --> Page : 422
+else E1 (passo 3): quantidade acima do saldo da origem
+  Svc --> Ctrl : RegraException (mostra o saldo disponível)
+  Ctrl --> Page : 422
+else válido (RN07: total preservado, origem nunca negativa)
+  Svc -> Cotas : origem.Definir(q − n); destino.Definir(q + n)
+  opt municípios de Geres diferentes
+    Svc -> Cotas : ajusta as cotas regionais das duas Geres
+  end
+  Svc -> Aud : Registrar("Remanejar cota", anterior, novo + justificativa)
+  Svc -> Notif : Notificar(GestorGeres, cada Geres envolvida) (passo 6)
+  Svc -> Cotas : Salvar() (concorrência por Version, RNF13)
+  Svc --> Page : saldos atualizados
+end
+alt E2 (passo 5): falha ao gravar / conflito de versão
+  Cotas --> Svc : exceção; as cotas permanecem
+  Ctrl --> Page : 422/409
+end
+opt A1 (passo 2, P-C12): o Gestor Geres sugere
+  Geres -> Page : preenche a sugestão
+  Page -> Ctrl : POST /api/cotas/remanejamento/sugestao
+  Ctrl -> Svc : Sugerir(sessao, cmd)
+  Svc -> Notif : Notificar(GestorGramb, sugestão)
+  Svc -> Aud : Registrar("Sugerir remanejamento")
+  Ctrl --> Page : 204
+end
+
+legend right
+  Divergências [validar]
+  • V19: a sugestão do Gestor Geres é um aviso (Notificacao), sem entidade própria.
+  • V07: Notificacao é entidade separada de Alerta (AD12).
+endlegend
+@enduml

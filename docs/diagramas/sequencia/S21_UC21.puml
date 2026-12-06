@@ -1,0 +1,46 @@
+' Figura S21 – Sequência de projeto do UC21 Consultar cotas. Classes: ConsultaDeCotasPage → CotaController → CotaService; entidades: Cota, ItemAgendamento, Carga.
+@startuml S21_UC21
+title S21 – UC21 Consultar cotas
+autonumber
+actor "Gestor / Operador da SMS" as Ator
+boundary "ConsultaDeCotasPage\n«React Page»" as Page
+control "CotaController\n«RestController»" as Ctrl
+control "CotaService\n«Service»" as Svc
+control "EscopoPolicy\n«Service»" as Escopo
+control "PainelService\n«Service»" as Painel
+database "CotaRepository" as Cotas
+database "ItemAgendamentoRepository" as Itens
+database "CargaRepository" as Cargas
+
+Ator -> Page : acessa a consulta de cotas
+Page -> Ctrl : GET /api/cotas?item=&competencia=&territorio=
+Ctrl -> Svc : Listar(sessao, FiltroCota)
+Svc -> Escopo : Cotas(sessao, consulta)
+note right of Escopo : A1 (RF16): SMS só o município;\nGestor Geres só a sua região
+Escopo --> Svc : consulta restrita
+Svc -> Cotas : cotas do escopo (competências e territórios para os filtros)
+Svc -> Cotas : aplica item, competência e território (passo 4)
+Svc -> Itens : nome do item
+Svc -> Painel : UltimaCarga() / Desatualizado()
+Painel -> Cargas : última carga bem-sucedida
+Svc --> Ctrl : CotasDto(cota, usadas, saldo, última sincronização)
+Ctrl --> Page : 200 CotasDto
+alt E1 (passo 3): sem cotas no recorte
+  Page -> Ator : estado vazio
+else E2 (passo 3): dados do CMCE desatualizados
+  Page -> Ator : exibe a última sincronização com aviso de data
+else cotas no escopo
+  Page -> Ator : cota, quantidade usada e saldo por item (RN07)
+end
+opt perfil sem acesso (EX01)
+  Escopo --> Ctrl : UnauthorizedAccessException
+  Ctrl --> Page : 403
+end
+
+legend right
+  Divergências [validar]
+  • Repositórios: o código usa o IRepositorio genérico (divergência aceita);
+    os nomes XRepository seguem a Arquitetura 5.4.
+  • Territórios são textuais (V01).
+endlegend
+@enduml

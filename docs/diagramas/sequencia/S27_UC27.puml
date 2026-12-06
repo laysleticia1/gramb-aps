@@ -1,0 +1,29 @@
+' Figura S27 – Sequência de projeto do UC27 Rejeitar solicitação. Classes: DecisaoPage → AvaliacaoController → AvaliacaoService; entidades: Solicitacao, HistoricoEstado.
+@startuml S27_UC27
+title S27 – UC27 Rejeitar solicitação
+autonumber
+actor "Médico regulador" as Med
+boundary "DecisaoPage (AvaliacaoPage)\n«React Page»" as Page
+control "AvaliacaoController\n«RestController»" as Ctrl
+control "AvaliacaoService\n«Service»" as Svc
+control "NotificacaoService\n«Service»" as Notif
+control "AuditoriaService\n«Service»" as Aud
+database "SolicitacaoRepository" as Solicitacoes
+database "HistoricoEstadoRepository" as Historico
+
+Med -> Page : escolhe rejeitar e informa a justificativa (passo 1)
+Page -> Ctrl : POST /api/avaliacoes/{id} { destino: Rejeitada, motivo }
+Ctrl -> Svc : Decidir(sessao, id, DecisaoCmd)
+Svc -> Solicitacoes : solicitação aguardando avaliação
+Svc -> Svc : Solicitacao.Transitar(Rejeitada, motivo) (passo 2)
+alt E1 (passo 2): justificativa vazia
+  Svc --> Ctrl : RegraException("Informe o motivo.")
+  Ctrl --> Page : 422
+else justificativa preenchida
+  Svc -> Historico : Adicionar(Rejeitada, autor, motivo) (passo 3, RF49; estado final RN06)
+  Svc -> Notif : Notificar(OperadorSms, município) (passo 4)
+  Svc -> Aud : Registrar("Decidir solicitação")
+  Svc -> Solicitacoes : Salvar()
+  Ctrl --> Page : 204
+end
+@enduml

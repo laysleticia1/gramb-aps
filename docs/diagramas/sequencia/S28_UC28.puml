@@ -1,0 +1,28 @@
+' Figura S28 – Sequência de projeto do UC28 Retornar solicitação. Classes: DecisaoPage → AvaliacaoController → AvaliacaoService; entidades: Solicitacao, HistoricoEstado.
+@startuml S28_UC28
+title S28 – UC28 Retornar solicitação
+autonumber
+actor "Médico regulador" as Med
+boundary "DecisaoPage (AvaliacaoPage)\n«React Page»" as Page
+control "AvaliacaoController\n«RestController»" as Ctrl
+control "AvaliacaoService\n«Service»" as Svc
+control "NotificacaoService\n«Service»" as Notif
+control "AuditoriaService\n«Service»" as Aud
+database "SolicitacaoRepository" as Solicitacoes
+database "HistoricoEstadoRepository" as Historico
+
+Med -> Page : escolhe retornar e informa o motivo e o que falta (passo 1)
+Page -> Ctrl : POST /api/avaliacoes/{id} { destino: Retornada, motivo }
+Ctrl -> Svc : Decidir(sessao, id, DecisaoCmd)
+Svc -> Solicitacoes : solicitação aguardando avaliação
+Svc -> Svc : Solicitacao.Transitar(Retornada, motivo) (passo 2, RN09)
+alt E1 (passo 2): motivo vazio
+  Svc --> Ctrl : RegraException → 422
+else motivo informado
+  Svc -> Historico : Adicionar(Retornada, autor, motivo) (passo 3)
+  Svc -> Notif : Notificar(OperadorSms, município) → UC24 (passo 4)
+  Svc -> Aud : Registrar("Decidir solicitação")
+  Svc -> Solicitacoes : Salvar()
+  Ctrl --> Page : 204
+end
+@enduml

@@ -1,0 +1,60 @@
+' Figura S34 – Sequência de projeto do UC34 Realocar pacientes. Classes: RealocacaoPage → MarcacaoController (RealocacaoController) → MarcacaoService; entidades: Agendamento, Vaga, Cota.
+@startuml S34_UC34
+title S34 – UC34 Realocar pacientes
+autonumber
+actor "Operador da Central" as Central
+boundary "RealocacaoPage\n«React Page»" as Page
+control "RealocacaoController\n«RestController»" as Ctrl
+control "MarcacaoService\n«Service»" as Svc
+control "NotificacaoService\n«Service»" as Notif
+control "AuditoriaService\n«Service»" as Aud
+database "AgendamentoRepository" as Agendamentos
+database "VagaRepository" as Vagas
+database "CotaRepository" as Cotas
+database "OutboxSyncRepository" as Outbox
+
+Central -> Page : abre os pacientes afetados (passo 1)
+Page -> Ctrl : GET /api/realocacoes
+Ctrl -> Svc : Afetados(sessao)
+Svc -> Agendamentos : marcações ativas AguardandoRealocacao (vindas do UC18)
+Svc -> Vagas : vagas livres do mesmo item: mesma unidade primeiro, depois horário mais próximo (passo 2)
+Svc -> Aud : Registrar("Consultar paciente para realocação")
+Ctrl --> Page : RealocacaoPendenteDto[] com até 5 sugestões
+Central -> Page : escolhe a vaga de cada paciente (passo 3)
+Page -> Ctrl : POST /api/realocacoes/{id} { vagaId }
+Ctrl -> Svc : Realocar(sessao, id, cmd)
+Svc -> Vagas : vaga livre, futura, do item, agenda aceita? (passo 4)
+Svc -> Cotas : cota do município para a vaga (RN07)
+alt E1 (passo 4): vaga indisponível
+  Svc --> Ctrl : RegraException → 422; a tela recarrega as sugestões
+else válido: transação única (RNF13)
+  group IRepositorio.Transacao
+    Svc -> Agendamentos : antiga.Encerrar(Realocação) (passo 5)
+    Svc -> Vagas : vaga antiga.Liberar() (RN10)
+    Svc -> Cotas : cota antiga.Restituir()
+    Svc -> Outbox : OutboxSync "desmarcar"
+    Svc -> Agendamentos : Salvar() (libera o índice único da solicitação)
+    Svc -> Vagas : nova.Ocupar()
+    Svc -> Cotas : cota.Debitar()
+    Svc -> Agendamentos : Adicionar(nova marcação)
+    Svc -> Outbox : OutboxSync "marcar" (atualiza o CMCE)
+    Svc -> Aud : Registrar("Realocar paciente", anterior, novo)
+    Svc -> Notif : Notificar(OperadorSms, município): novo comprovante (passo 6)
+    Svc -> Agendamentos : Salvar()
+  end
+  Ctrl --> Page : 200 { id da nova marcação }
+end
+note over Outbox : E2 (passo 5, P-C01): CMCE indisponível → pendente de sincronização
+opt A1 (passo 3): sem vaga equivalente
+  Page -> Ctrl : POST /api/realocacoes/{id}/fila
+  Ctrl -> Svc : DevolverAfetadoAFila → DevolverAFila(origem: Alteração de agenda) (UC33, UC30)
+  Svc -> Notif : Notificar(OperadorSms, município)
+end
+
+legend right
+  Divergências [validar]
+  • Arquitetura 5.2 associa o UC34 ao MarcacaoController; o código usa RealocacaoController,
+    que chama o mesmo MarcacaoService.realocar.
+  • Proximidade = mesma unidade e horário mais próximo (sem dado geográfico no protótipo).
+endlegend
+@enduml

@@ -1,0 +1,41 @@
+' Figura S24 – Sequência de projeto do UC24 Ajustar solicitação. Classes: AjusteDeSolicitacaoPage → SolicitacaoController → SolicitacaoService; entidades: Solicitacao, Paciente, HistoricoEstado.
+@startuml S24_UC24
+title S24 – UC24 Ajustar solicitação
+autonumber
+actor "Operador da SMS" as Sms
+boundary "AjusteDeSolicitacaoPage\n«React Page»" as Page
+control "SolicitacaoController\n«RestController»" as Ctrl
+control "SolicitacaoService\n«Service»" as Svc
+control "AuditoriaService\n«Service»" as Aud
+database "SolicitacaoRepository" as Solicitacoes
+database "HistoricoEstadoRepository" as Historico
+
+Sms -> Page : abre as solicitações retornadas (passo 1)
+Page -> Ctrl : GET /api/solicitacoes
+Ctrl -> Svc : Listar(sessao) — só o município (RF16)
+Svc --> Page : solicitação e motivo do retorno (passo 2)
+Sms -> Page : corrige dados, prioridade e complemento (passo 3)
+Page -> Ctrl : POST /api/solicitacoes/{id}/ajustar
+Ctrl -> Svc : Ajustar(sessao, id, justificativa, dados, complemento, prioridade)
+Svc -> Solicitacoes : solicitação retornada do município
+Svc -> Svc : Solicitacao.Reenviar(...) (RN09)
+alt E1 (passo 4): pendência apontada no retorno não resolvida
+  Svc --> Ctrl : RegraException → 422
+else ajustada
+  Svc -> Historico : Adicionar(AguardandoAvaliacao) (RF49)
+  Svc -> Aud : Registrar("Ajustar solicitação")
+  Svc -> Solicitacoes : Salvar() — E2: falha mantém "retornada"
+  Ctrl --> Page : 204 (de volta ao UC25)
+end
+opt A1 (passo 3): cancelar com justificativa
+  Page -> Ctrl : POST /api/solicitacoes/{id}/ajustar { cancelar }
+  Ctrl -> Svc : Ajustar(..., cancelar)
+  Svc -> Historico : Transitar(Cancelada, motivo)
+  Ctrl --> Page : 204
+end
+
+legend right
+  Divergências [validar]
+  • V12: "anexa a informação pedida" é um complemento textual, sem upload de arquivo.
+endlegend
+@enduml

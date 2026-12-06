@@ -1,0 +1,41 @@
+' Figura S33 – Sequência de projeto do UC33 Desmarcar agendamento. Classes: DesmarcacaoPage → MarcacaoController → MarcacaoService, que chama FilaService; entidades: Agendamento, Vaga, Cota, EntradaFila.
+@startuml S33_UC33
+title S33 – UC33 Desmarcar agendamento
+autonumber
+actor "Operador da SMS" as Sms
+actor "Operador da Central" as Central
+boundary "DesmarcacaoPage\n«React Page»" as Page
+control "MarcacaoController\n«RestController»" as Ctrl
+control "MarcacaoService\n«Service»" as Svc
+control "FilaService\n«Service»" as Fila
+control "AuditoriaService\n«Service»" as Aud
+database "AgendamentoRepository" as Agendamentos
+database "VagaRepository" as Vagas
+database "CotaRepository" as Cotas
+database "OutboxSyncRepository" as Outbox
+
+Sms -> Page : localiza a marcação e informa o motivo (passos 1 e 2)
+Page -> Ctrl : POST /api/marcacoes/{id}/desmarcar { motivo }
+Ctrl -> Svc : Desmarcar(sessao, id, motivo)
+Svc -> Agendamentos : marcação do município (RF16)
+Svc -> Svc : DevolverAFila(autor, marcação, solicitação, motivo, origem: Município)
+Svc -> Agendamentos : Agendamento.Encerrar(origem, motivo) (passo 3)
+alt E1 (passo 3): marcação já atendida
+  Agendamentos --> Svc : RegraException("A marcação não está ativa.")
+  Ctrl --> Page : 422
+else ativa
+  Svc -> Vagas : Vaga.Liberar() (RN10)
+  Svc -> Cotas : Cota.Restituir()
+  Svc -> Fila : Alterar(entrada, true) — autorização original (UC30)
+  Svc -> Svc : Solicitacao.Transitar(Autorizada, motivo)
+  Svc -> Outbox : OutboxSync "desmarcar" (passo 6, AD04)
+  Svc -> Aud : Registrar("Desmarcar", origem)
+  Svc -> Agendamentos : Salvar()
+  Ctrl --> Page : 204
+end
+note over Outbox : E2 (passo 6): CMCE indisponível → atualização pendente de sincronização
+opt A1 (passo 1): a desmarcação vem de alteração de agenda (UC34)
+  Central -> Ctrl : POST /api/realocacoes/{id}/fila
+  Ctrl -> Svc : DevolverAfetadoAFila → DevolverAFila(origem: Alteração de agenda)
+end
+@enduml

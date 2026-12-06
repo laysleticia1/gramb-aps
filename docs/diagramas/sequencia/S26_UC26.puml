@@ -1,0 +1,36 @@
+' Figura S26 – Sequência de projeto do UC26 Autorizar solicitação. Classes: DecisaoPage → AvaliacaoController → AvaliacaoService, que chama FilaService; entidades: Solicitacao, HistoricoEstado, EntradaFila.
+@startuml S26_UC26
+title S26 – UC26 Autorizar solicitação
+autonumber
+actor "Médico regulador" as Med
+boundary "DecisaoPage (AvaliacaoPage)\n«React Page»" as Page
+control "AvaliacaoController\n«RestController»" as Ctrl
+control "AvaliacaoService\n«Service»" as Svc
+control "FilaService\n«Service»" as Fila
+control "NotificacaoService\n«Service»" as Notif
+control "AuditoriaService\n«Service»" as Aud
+database "SolicitacaoRepository" as Solicitacoes
+database "HistoricoEstadoRepository" as Historico
+database "EntradaFilaRepository" as Entradas
+
+Med -> Page : confirma a autorização e define a prioridade (passo 1)
+Page -> Ctrl : POST /api/avaliacoes/{id} { destino: Autorizada, prioridade, motivo? }
+Ctrl -> Svc : Decidir(sessao, id, DecisaoCmd)
+Svc -> Solicitacoes : solicitação aguardando avaliação
+Svc -> Svc : Solicitacao.DefinirPrioridade(p) (RN08)
+opt A1 (passo 1): observação ao agendador
+  note right of Svc : o texto vai como motivo do histórico da autorização
+end
+Svc -> Historico : Transitar(Autorizada) (passo 2, RN06)
+Svc -> Fila : Inserir(solicitacao, agora) (passo 3, UC30)
+Fila -> Entradas : Adicionar(EntradaFila: prioridade, data de autorização)
+Svc -> Notif : Notificar(OperadorSms, município) (passo 4)
+Svc -> Aud : Registrar("Decidir solicitação", anterior, novo)
+Svc -> Solicitacoes : Salvar() — uma transação
+alt E1 (passo 3): falha ao inserir na fila
+  Entradas --> Svc : exceção; nada é gravado (autorização desfeita)
+  Ctrl --> Page : erro com nova tentativa
+else sucesso
+  Ctrl --> Page : 204
+end
+@enduml

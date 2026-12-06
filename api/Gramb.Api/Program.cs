@@ -23,6 +23,11 @@ if (string.IsNullOrWhiteSpace(senha) || senha.Length < 12)
     throw new InvalidOperationException("Configure GRAMB_DEMO_PASSWORD com pelo menos 12 caracteres.");
 var sessao = new SessaoToken(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(chave)),
     builder.Environment.IsDevelopment());
+var parametros = builder.Configuration.GetSection("Parametros").Get<Parametros>()
+    ?? throw new InvalidOperationException("Configure a seção Parametros no appsettings.json.");
+parametros.Validar();
+builder.Services.AddSingleton(parametros);
+builder.Services.AddSingleton<ParametroService>();
 builder.Services.AddSingleton(sessao);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
@@ -33,6 +38,10 @@ builder.Services.AddScoped<IRepositorio>(p => p.GetRequiredService<GrambDb>());
 builder.Services.AddScoped<EscopoPolicy>();
 builder.Services.AddScoped<AuditoriaService>();
 builder.Services.AddScoped<AutenticacaoService>();
+builder.Services.AddScoped<UsuarioService>();
+builder.Services.AddScoped<IntegracaoService>();
+builder.Services.AddScoped<NotificacaoService>();
+builder.Services.AddSingleton<IHashSenha, HashSenha>();
 builder.Services.AddScoped<SolicitacaoService>();
 builder.Services.AddScoped<AvaliacaoService>();
 builder.Services.AddScoped<FilaService>();
@@ -42,10 +51,17 @@ builder.Services.AddScoped<AtendimentoService>();
 builder.Services.AddScoped<AgendaService>();
 builder.Services.AddScoped<CotaService>();
 builder.Services.AddScoped<PainelService>();
+builder.Services.AddScoped<DiagnosticoService>();
+builder.Services.AddScoped<LimiarService>();
+builder.Services.AddScoped<AlertaService>();
+builder.Services.AddScoped<ExportacaoService>();
+builder.Services.AddSingleton<IExportador, ExportadorPdf>();
+builder.Services.AddSingleton<IExportador, ExportadorPlanilha>();
 builder.Services.AddScoped<CargaCmceService>();
 builder.Services.AddScoped<IValidator<SolicitacaoCmd>, SolicitacaoValidator>();
 builder.Services.AddScoped<IValidator<MarcacaoCmd>, MarcacaoValidator>();
-builder.Services.AddSingleton<ICmceClient>(new CmceSimulado(builder.Configuration.GetValue<bool>("Cmce:FalharEnvio")));
+builder.Services.AddSingleton<ICmceClient>(new CmceSimulado(builder.Configuration.GetValue<bool>("Cmce:FalharEnvio"),
+    builder.Configuration.GetValue<bool>("Cmce:FalharCarga"), builder.Configuration.GetValue<bool>("Cmce:RegistrosInvalidos")));
 builder.Services.AddSingleton<ICmceGateway, CmceGateway>();
 builder.Services.AddHostedService<AgendadorJobs>();
 builder.Services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -67,8 +83,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             if (string.IsNullOrEmpty(contexto.Token)) contexto.NoResult();
             return Task.CompletedTask;
         },
-        OnTokenValidated = contexto =>
+        OnTokenValidated = async contexto =>
         {
+            // UC10 A1 / UC14 E2: conta inativada perde o acesso já na próxima requisição [validar V15].
+            // Se o Administrador mudou perfil ou vínculo, a sessão antiga deixa de valer e pede novo login.
+            var login = contexto.Principal?.Identity?.Name;
+            var repo = contexto.HttpContext.RequestServices.GetRequiredService<IRepositorio>();
+            var atual = login is null ? null : await repo.Consultar<Usuario>().Where(x => x.Login == login)
+                .Select(x => new { x.Ativo, x.Perfil, x.Territorio }).SingleOrDefaultAsync();
+            if (atual is null || !atual.Ativo ||
+                atual.Perfil.ToString() != contexto.Principal!.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ||
+                atual.Territorio != contexto.Principal.FindFirst("territorio")?.Value)
+            {
+                contexto.Fail("Conta inativa ou alterada.");
+                return;
+            }
             if (contexto.Principal is { } principal && contexto.Request.Path != "/api/autenticacao/sair")
                 contexto.Response.OnStarting(() =>
                 {
@@ -78,7 +107,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                             principal.FindFirst("territorio")?.Value);
                     return Task.CompletedTask;
                 });
-            return Task.CompletedTask;
         }
     };
 });
@@ -127,12 +155,24 @@ await using (var scope = app.Services.CreateAsyncScope())
     {
         if (db.Consultar<Usuario>().Any(x => x.Login == conta.Login)) continue;
         var usuario = new Usuario(Guid.NewGuid(), conta.Login, "", conta.Perfil, conta.Territorio);
-        db.Adicionar(usuario with { SenhaHash = hasher.HashPassword(usuario, senha) });
+        usuario.TrocarSenha(hasher.HashPassword(usuario, senha));
+        db.Adicionar(usuario);
     }
+
+    // UC06 A2 / P-C03: limiares aprovados (70% e 1,30) gravados na primeira execução.
+    foreach (var (nome, valor) in new[] { (Limiar.OcupacaoMinima, parametros.OcupacaoMinimaPadrao),
+                 (Limiar.CoberturaMaxima, parametros.CoberturaMaximaPadrao) })
+        if (!db.Consultar<Limiar>().Any(x => x.Nome == nome))
+            db.Adicionar(new Limiar(Guid.NewGuid(), nome, valor));
 
     if (!db.Consultar<Paciente>().Any())
         for (var i = 1; i <= 6; i++)
             db.Adicionar(new Paciente(Guid.NewGuid(), $"DEMO-{i:000}", $"Paciente Fictício {i:00}", ReferenciaDemo.Municipio));
+    await db.Salvar(CancellationToken.None);
+
+    // UC23: pacientes de demonstração ganham CNS fictício (prefixo 000) para a busca por documento.
+    foreach (var paciente in db.Consultar<Paciente>().Where(x => x.Cns == null && x.Cpf == null && x.Codigo.StartsWith("DEMO-")).ToList())
+        paciente.DefinirDocumentos("000" + paciente.Codigo[5..].PadLeft(12, '0'), null);
     await db.Salvar(CancellationToken.None);
 }
 await app.RunAsync();
