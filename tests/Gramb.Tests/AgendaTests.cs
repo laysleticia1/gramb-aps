@@ -144,6 +144,31 @@ public sealed class AgendaTests
         Assert.True(alteracao.Aplicada);
     }
 
+    [Theory] // V27: cancelamento aprovado no UC18 avisa o Gestor GRAMB só se as cotas das Geres passarem da nova oferta
+    [InlineData(3, true)]  // oferta 3 → 2, cotas 3: excedente de 1
+    [InlineData(2, false)] // oferta 3 → 2, cotas 2: sem excedente
+    public async Task CancelamentoAvisaGestorGrambQuandoCotasExcedemOferta(int cotaGeres, bool avisa)
+    {
+        var c = Cenario();
+        var agenda = await AgendaAceita(c, "2027-01-10T09:00", "2027-01-11T09:00", "2027-01-12T09:00");
+        var cota = new Cota(Guid.NewGuid(), c.Item.Id, ReferenciaDemo.Geres, null, Janeiro, cotaGeres);
+        c.Repo.Adicionar(cota);
+        await c.Agendas.Alterar(Ue, agenda.Id, new(null, null, [agenda.Vagas[0].VagaId], "Reforma da sala", false), default);
+        var pendentes = Assert.Single(await c.Agendas.AlteracoesPendentes(Central, default));
+
+        await c.Agendas.AprovarAlteracoes(Central, agenda.Id, new(pendentes.Agenda.Version, null), default);
+
+        Assert.Equal(SituacaoVaga.Cancelada, c.Repo.Consultar<Vaga>().Single(x => x.Id == agenda.Vagas[0].VagaId).Situacao);
+        Assert.Equal(cotaGeres, cota.Quantidade); // nenhuma cota é alterada
+        var avisos = c.Repo.Consultar<Notificacao>().Where(x => x.Destino == Perfil.GestorGramb).ToArray();
+        if (!avisos.Any()) { Assert.False(avisa); return; }
+        Assert.True(avisa);
+        var aviso = Assert.Single(avisos);
+        Assert.Contains("Cardiologia", aviso.Mensagem);
+        Assert.Contains("oferta atual é de 2", aviso.Mensagem);
+        Assert.Contains("excedente de 1", aviso.Mensagem);
+    }
+
     [Fact] // UC18 A1: devolução da alteração não muda as vagas
     public async Task AlteracaoDevolvidaNaoMudaVagas()
     {

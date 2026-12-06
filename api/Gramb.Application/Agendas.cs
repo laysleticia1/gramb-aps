@@ -239,17 +239,28 @@ public sealed class AgendaService(IRepositorio repo, EscopoPolicy escopo, Audito
         if (pendentes.Length == 0) throw new RegraException("Não há alterações pendentes nessa agenda.");
         var afetados = Afetados(pendentes.Where(x => x.VagaId is not null).Select(x => x.VagaId!.Value).ToArray());
         var agora = relogio.GetUtcNow();
+        // V27: a oferta é lida antes das mudanças (estado gravado) e ajustada pelo que esta aprovação cancela ou cria.
+        var ofertaAntes = repo.Oferta(agenda.ItemId, agenda.Competencia);
+        var (canceladas, criadas) = (0, 0);
         foreach (var alteracao in pendentes)
         {
             if (alteracao.VagaId is { } vagaId)
             {
-                repo.Consultar<Vaga>().Single(x => x.Id == vagaId).Cancelar();
+                var vaga = repo.Consultar<Vaga>().Single(x => x.Id == vagaId);
+                if (vaga.Situacao == SituacaoVaga.Disponivel) canceladas++;
+                vaga.Cancelar();
                 foreach (var marcacao in repo.Consultar<Agendamento>().Where(x => x.VagaId == vagaId && x.Situacao == SituacaoMarcacao.Ativa))
                     marcacao.AguardandoRealocacao = true;
             }
-            if (alteracao.HorarioNovo is { } horario) repo.Adicionar(new Vaga(Guid.NewGuid(), agendaId, horario)); // A2: aumenta a oferta
+            if (alteracao.HorarioNovo is { } horario) // A2: aumenta a oferta
+            {
+                repo.Adicionar(new Vaga(Guid.NewGuid(), agendaId, horario));
+                criadas++;
+            }
             alteracao.Aprovar(sessao.Login, agora);
         }
+        if (canceladas > 0 && agenda.Status == StatusAgenda.Aceita)
+            AvisarOfertaAbaixoDasCotas(agenda, ofertaAntes - canceladas + criadas);
         agenda.SinalizarAlteracao();
         repo.Adicionar(new OutboxSync(Guid.NewGuid(), agenda.Id, "atualizarAgenda", agora));
         notificacoes.Notificar(Perfil.OperadorUe, agenda.Unidade, "Alteração de agenda aprovada",
@@ -280,6 +291,20 @@ public sealed class AgendaService(IRepositorio repo, EscopoPolicy escopo, Audito
     }
 
     // ---------- apoio ----------
+
+    /// <summary>
+    /// V27: se o cancelamento deixou a soma das cotas das Geres acima da nova oferta, avisa o Gestor GRAMB (UC19).
+    /// Só avisa: nenhuma cota é alterada e a RN07 continua sendo aplicada na liberação e na distribuição.
+    /// </summary>
+    private void AvisarOfertaAbaixoDasCotas(Agenda agenda, int oferta)
+    {
+        var cotas = repo.CotasDasGeres(agenda.ItemId, agenda.Competencia);
+        if (cotas <= oferta) return;
+        var item = repo.Consultar<ItemAgendamento>().Where(x => x.Id == agenda.ItemId).Select(x => x.Nome).FirstOrDefault() ?? "Item";
+        notificacoes.Notificar(Perfil.GestorGramb, null, "Oferta abaixo das cotas liberadas",
+            $"{item} ({agenda.Competencia:MM/yyyy}): após alteração da agenda de {agenda.Unidade}, a oferta atual é de {oferta} vaga(s) " +
+            $"e as cotas das Geres somam {cotas}; excedente de {cotas - oferta} vaga(s). Revise as cotas (UC19 e UC20).");
+    }
 
     private Agenda Conferir(Guid id, long version)
     {

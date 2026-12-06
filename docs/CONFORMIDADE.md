@@ -30,7 +30,7 @@ Os nomes de método vêm do código. Os arquivos estão em `api/Gramb.Applicatio
 | UC15 | ElaboracaoDeAgendaPage ✅ | AgendaController ✅ | AgendaService.Elaborar ✅ | S15 | ✅ |
 | UC16 | AtualizacaoDeAgendaPage ✅ | AgendaController ✅ | AgendaService.Alterar ✅ | S16 | ✅ |
 | UC17 | ConferenciaDeAgendasPage ✅ | AgendaController ✅ | AgendaService.Aceitar/Devolver ✅ | S17 | ✅ |
-| UC18 | AlteracoesDeAgendaPage ✅ | AgendaController ✅ | AgendaService.AprovarAlteracoes/DevolverAlteracoes ✅ | S18 | ✅ |
+| UC18 | AlteracoesDeAgendaPage ✅ | AgendaController ✅ | AgendaService.AprovarAlteracoes/DevolverAlteracoes ✅ (+ aviso ao Gestor GRAMB quando as cotas passam da oferta, V27 resolvida) | S18 | ✅ |
 | UC19 | LiberacaoDeCotasPage ✅ | CotaController ✅ | CotaService.Liberar ✅ | S19 | ✅ |
 | UC20 | DistribuicaoDeCotasPage ✅ | CotaController ✅ | CotaService.Distribuir ✅ | S20 | ✅ |
 | UC21 | ConsultaDeCotasPage ✅ | CotaController ✅ | CotaService.Listar ✅ | S21 (novo) | ✅ |
@@ -58,7 +58,7 @@ Os nomes de método vêm do código. Os arquivos estão em `api/Gramb.Applicatio
 |---|---|
 | Agenda, Vaga, Cota, Solicitacao, Paciente, HistoricoEstado, EntradaFila, Agendamento, Atendimento, Indicador, Limiar, Alerta, Carga, Usuario, ItemAgendamento, Auditoria | ✅ (com `IRepositorio` genérico no lugar de um repositório por entidade, divergência aceita) |
 | Geres, Municipio, UnidadeExecutante, Perfil | ⚠️ textuais e enum, com catálogo fictício em `ReferenciaDemo` (V01) |
-| Inconsistencia (UC09), Notificacao (UC15, UC22, UC26–UC28, UC34), AlteracaoAgenda (UC16/UC18), OutboxSync | ⚠️ fora da 5.4 (V06, V07, V05; OutboxSync está na 5.1) |
+| Inconsistencia (UC09), Notificacao (UC15, UC18, UC22, UC26–UC28, UC34), AlteracaoAgenda (UC16/UC18), OutboxSync | ⚠️ fora da 5.4 (V06, V07, V05; OutboxSync está na 5.1) |
 | Enums da 5.5 | StatusAgenda e SituacaoVaga ✅; StatusSolicitacao = `Estado`, StatusAgendamento = `SituacaoMarcacao`, StatusAtendimento = `Compareceu` ⚠️ (V02) |
 
 ## 3. Decisões arquiteturais
@@ -77,6 +77,11 @@ Os nomes de método vêm do código. Os arquivos estão em `api/Gramb.Applicatio
 | AD10 AgendadorJobs = Temporizador | carga na janela, alertas, falta em 48 h, Outbox | ✅ (no projeto Api, V20) |
 | AD11 Exportação só com agregados | QuestPDF e ClosedXML; teste confirma ausência de dado de paciente | ✅ |
 | AD12 Alertas só no sistema | `Alerta` e `Notificacao`, sem e-mail nem SMS | ✅ |
+
+**V27 (resolvida em 06/12/2026).** Quando o UC18 aprova cancelamentos que deixam a soma das cotas das Geres acima da
+nova oferta, `AgendaService.AprovarAlteracoes` cria uma `Notificacao` para o Gestor GRAMB com item, oferta atual e
+excedente. Nenhuma cota é alterada e a RN07 não muda. A oferta e a soma das cotas vêm de `RegrasDeOferta`, a mesma
+definição usada pelo `CotaService` no UC19.
 
 ## 4. Diagramas de sequência
 

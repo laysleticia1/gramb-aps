@@ -19,6 +19,23 @@ public sealed record RemanejamentoCmd(Guid ItemId, DateOnly Competencia, string 
     string? Justificativa);
 public sealed record SaldoCotaDto(string Territorio, string Geres, bool Regional, int Quantidade, int Usadas, int Disponivel);
 
+/// <summary>Definição única de oferta e cota regional da RN07, usada por CotaService (UC19) e AgendaService (UC18, V27).</summary>
+internal static class RegrasDeOferta
+{
+    /// <summary>Oferta do item no período: vagas disponíveis de agendas aceitas (lê o estado gravado).</summary>
+    public static int Oferta(this IRepositorio repo, Guid item, DateOnly competencia) =>
+        (from vaga in repo.Consultar<Vaga>()
+         join agenda in repo.Consultar<Agenda>() on vaga.AgendaId equals agenda.Id
+         where agenda.ItemId == item && agenda.Competencia == competencia && agenda.Status == StatusAgenda.Aceita &&
+               vaga.Situacao == SituacaoVaga.Disponivel
+         select vaga.Id).Count();
+
+    /// <summary>Soma das cotas vigentes das Geres para o item e período (rascunhos não contam).</summary>
+    public static int CotasDasGeres(this IRepositorio repo, Guid item, DateOnly competencia) =>
+        repo.Consultar<Cota>().Where(x => x.ItemId == item && x.Competencia == competencia && x.Municipio == null)
+            .Sum(x => x.Quantidade);
+}
+
 /// <summary>UC19–UC22 (Arquitetura 5.3: CotaService). RN07: Geres ≤ oferta; municípios ≤ cota da Geres; uso nunca acima da cota.</summary>
 public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelService painel, AuditoriaService auditoria,
     NotificacaoService notificacoes)
@@ -263,12 +280,7 @@ public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelSe
         return cota;
     }
 
-    private int Oferta(Guid item, DateOnly competencia) =>
-        (from vaga in repo.Consultar<Vaga>()
-         join agenda in repo.Consultar<Agenda>() on vaga.AgendaId equals agenda.Id
-         where agenda.ItemId == item && agenda.Competencia == competencia && agenda.Status == StatusAgenda.Aceita &&
-               vaga.Situacao == SituacaoVaga.Disponivel
-         select vaga.Id).Count();
+    private int Oferta(Guid item, DateOnly competencia) => repo.Oferta(item, competencia);
 
     private Cota[] Regionais(Guid item, DateOnly competencia) => repo.Consultar<Cota>()
         .Where(x => x.ItemId == item && x.Competencia == competencia && x.Municipio == null).ToArray();
