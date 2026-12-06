@@ -6,7 +6,44 @@ Atualização de 06/12/2026 (ver `docs/PLANO_IMPLEMENTACAO.md` e `docs/CONFORMID
 - Os 36 casos de uso estão implementados. Os 30 que estavam parciais ou pendentes foram concluídos, e UC14, UC26–UC28 e UC32 receberam as lacunas encontradas na conferência.
 - Build, 60 testes xUnit e build da web passam.
 - Diagramas S21–S36 estão em `docs/diagramas/sequencia/`.
-- O `tests/fluxo.mjs` cobre o fluxo de ponta a ponta e ainda precisa ser executado com a API rodando e banco descartável.
+- O `tests/fluxo.mjs` foi executado com a API rodando e banco descartável e passou (ver "Verificação de 06/12/2026" abaixo).
+
+## Verificação de 06/12/2026
+
+Executada de fato na branch `feat/painel-e-faltas`, em macOS (Apple Silicon), .NET SDK 8.0.428, Node 26, PostgreSQL 16.16
+local num cluster descartável e Docker Desktop 29.10.1. Os comandos foram os do README, com `npm` no lugar de `npm.cmd`.
+
+**Verificado e passando**
+
+| Passo | Resultado |
+| --- | --- |
+| `dotnet build api/Gramb.Api` | 0 avisos, 0 erros |
+| `dotnet test tests/Gramb.Tests` | 60/60 |
+| `npm --prefix web run build` e `npm --prefix web audit` | build ok; 0 vulnerabilidades |
+| Migrações num banco vazio (`gramb_teste`) | as 7 aplicadas (Inicial + as 6 novas); 21 tabelas criadas |
+| `node tests/fluxo.mjs` | exit 0 com banco recriado do zero, repetido sobre banco já usado e contra a API do Docker |
+| Telas no navegador (Chromium headless via Playwright, com `npm --prefix web run dev`) | as 70 rotas dos 7 perfis abrem sem erro de JS nem HTTP ≥ 400 |
+| UC16 → UC18 → UC34 pela tela | a unidade cancela a vaga com paciente, com confirmação A3 e alteração pendente; a Central aprova e o paciente vai para a realocação; a Central realoca; o banco fica com uma única marcação ativa, a antiga desmarcada com origem "Realocação", e o Outbox envia desmarcar, marcar e atualizarAgenda |
+| UC19, UC20, UC21, UC22 pela tela | bloqueio da RN07 com o botão desabilitado; rascunho; distribuição; remanejamento entre municípios; sugestão do Gestor Geres e aviso ao Gestor GRAMB |
+| UC10 e UC09 pela tela | cadastro de Operador SMS com vínculo e inativação; reprocessamento manual da carga (42 aceitos, 0 isolados) |
+| Avisos | avisos de autorização, alteração de agenda, realocação e sugestão chegam ao perfil certo; "marcar como lido" funciona |
+| `docker compose up --build` | imagem construída, banco *healthy*, API aplica as 7 migrações e responde em `127.0.0.1:5080` |
+
+**Defeitos encontrados e corrigidos (um commit cada)**
+
+1. UC10: `GET /api/usuarios/opcoes` respondia 500, e cadastrar ou editar usuário com vínculo também falhava, porque o EF Core não traduz `Append`. O `fluxo.mjs` passou a cobrir esse caso.
+2. Web: Liberar cotas (UC19) e Distribuir cotas (UC20) desmontavam a página ao escolher a especialidade, porque `useDados` entregava a resposta do caminho anterior.
+3. UC22 A1 (V19): a sugestão de remanejamento não era validada. Agora segue as regras do remanejamento e exige origem na Geres do gestor.
+
+**Não verificado**
+
+- Comandos do README no Windows (PowerShell, `npm.cmd`); só macOS.
+- Navegador real operado por pessoa. As telas foram verificadas por script em Chromium headless; leitura visual só por screenshots.
+- Conteúdo dos arquivos exportados no UC08 (PDF e planilha sem dado de paciente). Só o teste xUnit cobre esse ponto.
+- Telas do painel (UC01–UC08, UC11–UC13): abertas sem erro, sem testar cada fluxo A ou E pela interface.
+- O front não faz parte do `docker-compose.yml`. Com o Docker, só API e banco foram verificados.
+- RNFs de desempenho, disponibilidade, backup e TLS.
+- O `fluxo.mjs` não cobre UC16, UC18, UC22 e UC34 nem os avisos; esses casos foram exercitados pelos scripts de navegador, que não estão no repositório.
 
 | Caso | Nome | Estado | Cobertura e lacunas |
 | --- | --- | --- | --- |
@@ -31,7 +68,7 @@ Atualização de 06/12/2026 (ver `docs/PLANO_IMPLEMENTACAO.md` e `docs/CONFORMID
 | UC19 | Liberar cotas às Geres | Implementado | `LiberacaoDeCotasPage`: o Gestor GRAMB define a cota de cada Geres por item e competência, vendo oferta e saldo (RF30). A soma não pode exceder a oferta, e o excesso é mostrado (E1, RN07). A Geres não pode ficar abaixo do que já distribuiu. Período anterior como base (A1), rascunho sem alterar saldo oficial (A2), auditoria (RNF11). A carga ainda cria a cota inicial como dado do CMCE [validar V09]. |
 | UC20 | Distribuir cotas aos municípios | Implementado | `DistribuicaoDeCotasPage`: o Gestor Geres reparte a cota da sua Geres entre os municípios, vendo a demanda de cada um (RF31). A soma não pode exceder a cota da Geres (E1, RN07); município de outra Geres é recusado (E2); a cota não fica abaixo do que já foi usado. A1, A2 e auditoria. Municípios vêm de um catálogo fictício textual [validar V01]. |
 | UC21 | Consultar cotas | Implementado | Escopo por perfil na `EscopoPolicy` (AD06). Filtros de especialidade, competência e território (passo 4), DTO próprio, estado vazio (E1) e data da última sincronização com aviso (E2). |
-| UC22 | Remanejar vagas disponíveis | Implementado | `RemanejamentoPage`: o Gestor GRAMB transfere saldo não usado entre Geres ou entre municípios (RF33). O total é preservado e a origem nunca fica negativa (RN07, E1); entre municípios de Geres diferentes, as cotas regionais acompanham. Justificativa obrigatória (E3), auditoria com antes e depois e aviso aos gestores das Geres envolvidas (passo 6). Concorrência por versão (E2). O Gestor Geres sugere por aviso ao Gestor GRAMB (A1, P-C12) [validar V19]. |
+| UC22 | Remanejar vagas disponíveis | Implementado | `RemanejamentoPage`: o Gestor GRAMB transfere saldo não usado entre Geres ou entre municípios (RF33). O total é preservado e a origem nunca fica negativa (RN07, E1); entre municípios de Geres diferentes, as cotas regionais acompanham. Justificativa obrigatória (E3), auditoria com antes e depois e aviso aos gestores das Geres envolvidas (passo 6). Concorrência por versão (E2). O Gestor Geres sugere por aviso ao Gestor GRAMB (A1, P-C12) [validar V19]; a sugestão passa pelas mesmas validações do remanejamento e exige origem na Geres do gestor (decidido em 06/12/2026). |
 | UC23 | Realizar solicitação | Implementado | Busca do paciente por CNS ou CPF fictício no município, com acesso registrado (passos 1–2, RNF14). Cadastro com dados mínimos quando não encontrado (A1); o domínio só aceita documento que não pode ser real [validar V13]. Rascunho (A2), campo obrigatório (E1), duplicidade com confirmação (E2) e transação (E3). |
 | UC24 | Ajustar solicitação | Implementado | Mostra o motivo do retorno; permite corrigir justificativa, dados clínicos e prioridade e incluir um complemento textual (passo 3) [validar V12]. Reenvio à avaliação (RN09); pendência não resolvida é recusada (E1); cancelamento com justificativa (A1). |
 | UC25 | Avaliar solicitação | Implementado | Pendentes ordenadas por prioridade e tempo desde o envio (RF36), filtros por item e prioridade, complemento visível e histórico do paciente com acesso auditado (A1). Decisão já tomada por outro regulador informa e recarrega (E1). |
@@ -74,11 +111,12 @@ Atualização de 06/12/2026 (ver `docs/PLANO_IMPLEMENTACAO.md` e `docs/CONFORMID
   - Uma vaga cancelada ou movida com paciente marca a marcação como "aguardando realocação" (UC34).
   - A realocação usa `IRepositorio.Transacao` para gravar em dois passos de forma atômica.
   - O Outbox passou a referenciar `AlvoId` (marcação ou agenda).
+- **Oferta abaixo das cotas (V27).** Quando a Central aprova o cancelamento de vagas (UC18), a oferta do item cai, mas as cotas já liberadas não mudam. Se a soma das Geres passar da oferta, o Gestor GRAMB não consegue confirmar a liberação daquele item (RN07). Ele também não pode reduzir a Geres abaixo do que ela já distribuiu. O caminho é o Gestor Geres reduzir antes a cota de um município (UC20) e depois o Gestor GRAMB reduzir a da Geres (UC19). Comportamento mantido para a entrega e registrado para o grupo decidir [validar V27].
 - **Avisos.** Ficam só dentro do sistema, para o perfil e o território (`Notificacao`, página Avisos) [validar V07].
 - **Documentos fictícios.** O CNS fictício começa com 000 e o CPF fictício tem dígito verificador inválido [validar V13].
 
 ## Continuidade
 
-1. Executar `node tests/fluxo.mjs` com a API rodando e banco descartável.
+1. ~~Executar `node tests/fluxo.mjs` com a API rodando e banco descartável.~~ Feito em 06/12/2026. Falta repetir no Windows, conferir o UC08 abrindo os arquivos exportados e, se houver tempo, levar ao `fluxo.mjs` os cenários UC16/UC18/UC34/UC22.
 2. Renderizar S21–S36 com PlantUML e reexportar a Arquitetura v1.1 com as figuras e a rastreabilidade de `docs/CONFORMIDADE.md` (V26).
 3. Validar com o grupo as decisões marcadas com [validar].

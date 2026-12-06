@@ -196,6 +196,7 @@ memória serve nos testes.
 | V24 | UC32 e RF44 pedem endereço e orientações, mas não há dado de endereço da unidade. | Endereço fictício no catálogo (F0-5). |
 | V25 | Referências internas do grupo citavam `Documento_de_Arquitetura___Sistema_GRAMB.pdf`, mas o arquivo real é `Documento de Arquitetura – Sistema GRAMB.pdf`. | Resolvido: usar o nome real do arquivo. |
 | V26 | S21–S36 serão PlantUML no repositório, mas o PDF da Arquitetura continua com placeholders. | **[validar]** Quem reexporta a Arquitetura v1.1 com as figuras (sugestão: Caio, na montagem final). |
+| V27 | Cancelar vagas no UC18 reduz a oferta, mas não as cotas já liberadas. Com a soma das Geres acima da oferta, o UC19 fica bloqueado até o Gestor Geres reduzir um município (UC20). | **[validar]** Mantido como está na entrega de 07/12. Opções: avisar no UC18 ou reduzir automaticamente o saldo não usado. |
 
 ## 5. Divisão sugerida entre os integrantes
 
