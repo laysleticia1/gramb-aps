@@ -50,8 +50,9 @@ public sealed class PainelService(IRepositorio repo, EscopoPolicy escopo, Audito
 {
     public static decimal? Dividir(int numerador, int denominador) => Indicador.Dividir(numerador, denominador);
 
-    public DateTimeOffset? UltimaCarga() => repo.Consultar<Carga>().OrderByDescending(x => x.Instante)
-        .Select(x => (DateTimeOffset?)x.Instante).FirstOrDefault();
+    /// <summary>RF15: data da última carga bem-sucedida (uma falha mantém a última válida, UC09 E1).</summary>
+    public DateTimeOffset? UltimaCarga() => repo.Consultar<Carga>().Where(x => x.Resultado != ResultadoCarga.Falha)
+        .OrderByDescending(x => x.Instante).Select(x => (DateTimeOffset?)x.Instante).FirstOrDefault();
 
     /// <summary>RN05/RF24: desatualizado quando a última carga passa do limite (P-C06).</summary>
     public bool Desatualizado(DateTimeOffset? ultima) =>
@@ -237,7 +238,8 @@ public sealed class AlertaService(IRepositorio repo, EscopoPolicy escopo, Parame
 {
     public async Task Gerar(CancellationToken ct)
     {
-        var carga = repo.Consultar<Carga>().OrderByDescending(x => x.Instante).FirstOrDefault();
+        var carga = repo.Consultar<Carga>().Where(x => x.Resultado != ResultadoCarga.Falha)
+            .OrderByDescending(x => x.Instante).FirstOrDefault();
         if (carga is null) return;
         var competencia = parametros.Competencia(carga.Instante);
         var criticos = repo.Consultar<Indicador>().Where(x => x.Competencia == competencia).ToArray().Where(x => x.Critico);
@@ -256,7 +258,8 @@ public sealed class AlertaService(IRepositorio repo, EscopoPolicy escopo, Parame
     public AlertasDto Listar(Sessao sessao)
     {
         escopo.Exigir(sessao, Perfil.GestorGramb, Perfil.GestorGeres);
-        var carga = repo.Consultar<Carga>().OrderByDescending(x => x.Instante).FirstOrDefault();
+        var carga = repo.Consultar<Carga>().Where(x => x.Resultado != ResultadoCarga.Falha)
+            .OrderByDescending(x => x.Instante).FirstOrDefault();
         var consulta = Escopo(sessao, repo.Consultar<Alerta>());
         var nomes = repo.Consultar<ItemAgendamento>().ToDictionary(x => x.Id, x => x.Nome);
         var alertas = consulta.OrderByDescending(x => x.CriadoEm).Take(200).ToArray()
