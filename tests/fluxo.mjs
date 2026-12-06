@@ -134,6 +134,10 @@ await admin('/autenticacao/entrar', { login: 'admin', senha })
 const loginTeste = 'teste' + Date.now()
 const novo = (await admin('/usuarios', { login: loginTeste, nome: 'Usuário Fictício', perfil: 'GestorGramb', senha })).dados
 await admin('/usuarios', { login: loginTeste, nome: 'Duplicado', perfil: 'GestorGramb', senha }, 422)
+// UC10 A2: opções de território e cadastro com vínculo (consulta precisa ser traduzível pelo EF Core).
+assert.ok((await admin('/usuarios/opcoes')).dados.geres.includes('Geres Demonstração'))
+await admin('/usuarios', { login: loginTeste + 'g', nome: 'Gestor Geres Fictício', perfil: 'GestorGeres', territorio: 'Geres Demonstração', senha })
+await admin('/usuarios', { login: loginTeste + 'x', nome: 'Vínculo inválido', perfil: 'GestorGeres', territorio: 'Geres Inexistente', senha }, 422)
 const temporario = cliente()
 await temporario('/autenticacao/entrar', { login: loginTeste, senha })
 await admin('/usuarios/' + novo.id + '/situacao', { ativo: false })

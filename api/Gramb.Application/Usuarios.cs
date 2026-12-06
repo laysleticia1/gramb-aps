@@ -116,13 +116,14 @@ public sealed class UsuarioService(IRepositorio repo, EscopoPolicy escopo, Audit
 
     private (string[] Geres, string[] Municipios, string[] Unidades) Territorios()
     {
+        // Materializa antes do Append: o EF Core não traduz Append para SQL.
         var geres = repo.Consultar<Agenda>().Select(x => x.Geres).Concat(repo.Consultar<Indicador>().Select(x => x.Geres))
-            .Append(ReferenciaDemo.Geres).Append(ReferenciaDemo.GeresII).ToArray().Distinct().Order().ToArray();
+            .ToArray().Append(ReferenciaDemo.Geres).Append(ReferenciaDemo.GeresII).Distinct().Order().ToArray();
         var municipios = repo.Consultar<Cota>().Where(x => x.Municipio != null).Select(x => x.Municipio!)
             .Concat(repo.Consultar<Paciente>().Select(x => x.Municipio)).ToArray()
             .Concat(ReferenciaDemo.MunicipiosPorGeres.Values.SelectMany(x => x)).Distinct().Order().ToArray();
         var unidades = repo.Consultar<Agenda>().Select(x => x.Unidade).Concat(repo.Consultar<Indicador>().Select(x => x.Unidade))
-            .Append(ReferenciaDemo.Unidade).Append(ReferenciaDemo.UnidadeII).ToArray().Distinct().Order().ToArray();
+            .ToArray().Append(ReferenciaDemo.Unidade).Append(ReferenciaDemo.UnidadeII).Distinct().Order().ToArray();
         return (geres, municipios, unidades);
     }
 
