@@ -61,6 +61,8 @@ h3 { font-size: 1rem; margin: 18px 0 8px; }
 .barra-valor > span { display: block; height: 100%; background: #0b6a59; border-radius: 4px; }
 .registro { display: flex; flex-wrap: wrap; gap: 6px; max-width: none; }
 .registro select, .registro input { width: auto; min-width: 140px; }
+.horarios { display: grid; gap: 8px; margin: 12px 0; }
+.linha { min-width: 70px; align-self: center; color: #4a6268; }
 .login section { width: min(100%, 460px); margin: 0; }
 @media (max-width: 690px) {
   .layout { grid-template-columns: minmax(0, 1fr); }

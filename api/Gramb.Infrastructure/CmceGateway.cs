@@ -6,21 +6,23 @@ namespace Gramb.Infrastructure;
 public interface ICmceClient
 {
     IReadOnlyList<ItemAgendamento> LerItens();
-    IReadOnlyList<MovimentoCmce> LerMovimentos(DateOnly competenciaAtual, int meses);
+    LoteCmce LerMovimentos(DateOnly competenciaAtual, int meses);
     Task Receber(Guid eventoId, Guid agendamentoId, string operacao, CancellationToken ct);
 }
 
 public sealed class CmceGateway(ICmceClient client) : ICmceGateway
 {
     public IReadOnlyList<ItemAgendamento> LerItens() => client.LerItens();
-    public IReadOnlyList<MovimentoCmce> LerMovimentos(DateOnly competenciaAtual, int meses) =>
-        client.LerMovimentos(competenciaAtual, meses);
+    public LoteCmce LerMovimentos(DateOnly competenciaAtual, int meses) => client.LerMovimentos(competenciaAtual, meses);
     public Task Enviar(OutboxSync evento, CancellationToken ct) =>
-        client.Receber(evento.Id, evento.AgendamentoId, evento.Operacao, ct);
+        client.Receber(evento.Id, evento.AlvoId, evento.Operacao, ct);
 }
 
 /// <summary>CMCE simulado (Arquitetura R01): catálogo e movimento mensal agregado, todos fictícios e determinísticos.</summary>
-public sealed class CmceSimulado(bool indisponivel) : ICmceClient
+/// <param name="indisponivel">Falha no envio de marcações (Outbox, AD04).</param>
+/// <param name="falharCarga">CMCE fora do ar na leitura (UC09 E1).</param>
+/// <param name="registrosInvalidos">Inclui registros inválidos no lote para demonstrar o isolamento (UC09 A2, P-C09).</param>
+public sealed class CmceSimulado(bool indisponivel, bool falharCarga = false, bool registrosInvalidos = false) : ICmceClient
 {
     private readonly HashSet<Guid> recebidos = [];
 
@@ -39,9 +41,25 @@ public sealed class CmceSimulado(bool indisponivel) : ICmceClient
         ["Ortopedia"] = (70, 55, 45, 190)      // oferta cobre, ocupação baixa: Sobreoferta/Paradoxo, laranja
     };
 
-    public IReadOnlyList<ItemAgendamento> LerItens() => Itens;
+    public IReadOnlyList<ItemAgendamento> LerItens() =>
+        falharCarga ? throw new HttpRequestException("CMCE simulado indisponível para leitura.") : Itens;
 
-    public IReadOnlyList<MovimentoCmce> LerMovimentos(DateOnly competenciaAtual, int meses)
+    public LoteCmce LerMovimentos(DateOnly competenciaAtual, int meses)
+    {
+        if (falharCarga) throw new HttpRequestException("CMCE simulado indisponível para leitura.");
+        var lista = Gerar(competenciaAtual, meses);
+        if (registrosInvalidos)
+            lista.AddRange(
+            [
+                new(Guid.Parse("00000000-0000-0000-0000-00000000dead"), ReferenciaDemo.UnidadeII, ReferenciaDemo.GeresII,
+                    competenciaAtual, 5, 10, 5, 5, 5, 0, 5, 1, 1),
+                new(Itens[0].Id, ReferenciaDemo.UnidadeII, ReferenciaDemo.GeresII, competenciaAtual.AddMonths(-1),
+                    5, 10, 15, 5, 5, 0, 5, 1, 1)
+            ]);
+        return new(LoteCmce.VersaoSuportada, lista);
+    }
+
+    private static List<MovimentoCmce> Gerar(DateOnly competenciaAtual, int meses)
     {
         var unidades = new[] { (ReferenciaDemo.Unidade, ReferenciaDemo.Geres, 1.0), (ReferenciaDemo.UnidadeII, ReferenciaDemo.GeresII, 0.7) };
         var lista = new List<MovimentoCmce>();
@@ -71,7 +89,8 @@ public sealed class CmceSimulado(bool indisponivel) : ICmceClient
     {
         ct.ThrowIfCancellationRequested();
         if (indisponivel) throw new HttpRequestException("CMCE simulado indisponível.");
-        if (operacao is not ("marcar" or "desmarcar") || agendamentoId == Guid.Empty)
+        // Contrato simulado (P-C01): o GRAMB escreve no CMCE marcações, desmarcações e agendas (UC17, UC18, UC34).
+        if (operacao is not ("marcar" or "desmarcar" or "registrarAgenda" or "atualizarAgenda") || agendamentoId == Guid.Empty)
             throw new InvalidOperationException("Evento fora do contrato simulado.");
         recebidos.Add(eventoId);
         return Task.CompletedTask;

@@ -56,8 +56,10 @@ export type Item = { id: string; nome: string }
 export type Catalogo = { itens: Item[]; pacientes: (Item & { codigo: string })[] }
 export type Sessao = { login: string; perfil: string; territorio?: string }
 export type Solicitacao = { id: string; paciente: string; item: string; itemId: string; prioridade: number;
-  estado: string; justificativa: string; dadosClinicos: string; motivo?: string }
-export type Entrada = { solicitacaoId: string; itemId: string; municipio: string; prioridade: number; autorizadaEm: string }
+  estado: string; justificativa: string; dadosClinicos: string; motivo?: string; complemento?: string | null }
+export type Entrada = { solicitacaoId: string; protocolo: string; itemId: string; item: string; municipio: string;
+  prioridade: number; autorizadaEm: string; posicao: number; esperaDias: number }
+export type Fila = { total: number; pagina: number; tamanho: number; municipios: string[]; entradas: Entrada[] }
 export type Vaga = { id: string; horario: string; itemId: string; item: string; unidade: string; ocupada: boolean }
 export type Comprovante = { id: string; paciente: string; item: string; unidade: string; horario: string; situacao: string;
-  sincronizacao?: string | null }
+  sincronizacao?: string | null; endereco?: string | null; orientacoes?: string | null }

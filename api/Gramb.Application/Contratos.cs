@@ -6,15 +6,24 @@ public interface IRepositorio
 {
     IQueryable<T> Consultar<T>() where T : class;
     void Adicionar<T>(T entidade) where T : class;
+    void Remover<T>(T entidade) where T : class;
     Task Salvar(CancellationToken ct = default);
+    /// <summary>Executa várias gravações numa única transação (tudo ou nada, RNF13).</summary>
+    Task Transacao(Func<Task> acao, CancellationToken ct = default);
 }
 
 public interface ICmceGateway
 {
     IReadOnlyList<ItemAgendamento> LerItens();
-    /// <summary>Movimento mensal agregado do CMCE (oferta, ocupação, demanda, fila...) por item e unidade (UC09, AD09).</summary>
-    IReadOnlyList<MovimentoCmce> LerMovimentos(DateOnly competenciaAtual, int meses);
+    /// <summary>Lote do movimento mensal agregado do CMCE por item e unidade (UC09, AD09).</summary>
+    LoteCmce LerMovimentos(DateOnly competenciaAtual, int meses);
     Task Enviar(OutboxSync evento, CancellationToken ct);
+}
+
+/// <summary>Lote recebido do CMCE; a versão identifica o layout acordado (P-C02). Layout desconhecido = falha de estrutura.</summary>
+public sealed record LoteCmce(string? Versao, IReadOnlyList<MovimentoCmce>? Movimentos)
+{
+    public const string VersaoSuportada = "1.0";
 }
 
 /// <summary>Linha agregada lida do CMCE; não tem dado de paciente (D10).</summary>
@@ -39,13 +48,20 @@ public sealed class Parametros
     public int[] OutboxIntervalosMinutos { get; init; } = [];
     public int MesesHistorico { get; init; }
     public string FusoHorario { get; init; } = "";
+    /// <summary>P-C02: hora local a partir da qual a carga diária roda (madrugada).</summary>
+    public int HoraCarga { get; init; }
+    /// <summary>UC09 E1: intervalo entre tentativas automáticas quando o CMCE está indisponível.</summary>
+    public int CargaNovaTentativaMinutos { get; init; }
+    /// <summary>UC32 passo 2: orientações impressas no comprovante.</summary>
+    public string OrientacoesComprovante { get; init; } = "";
 
     public void Validar()
     {
         if (FaixaVerdeAte <= 0 || FaixaAmarelaAte <= FaixaVerdeAte || FaixaLaranjaAte <= FaixaAmarelaAte ||
             OcupacaoMinimaPermitidaAte <= OcupacaoMinimaPermitidaDe || CoberturaMaximaPermitidaAte <= CoberturaMaximaPermitidaDe ||
             LimiteDesatualizacaoHoras <= 0 || PrazoFaltaAutomaticaHoras <= 0 || PrazoCorrecaoFaltaDias <= 0 ||
-            OutboxIntervalosMinutos.Length == 0 || MesesHistorico <= 0 || string.IsNullOrWhiteSpace(FusoHorario))
+            OutboxIntervalosMinutos.Length == 0 || MesesHistorico <= 0 || string.IsNullOrWhiteSpace(FusoHorario) ||
+            HoraCarga is < 0 or > 23 || CargaNovaTentativaMinutos <= 0)
             throw new InvalidOperationException("Revise a seção Parametros do appsettings.json.");
     }
 }
@@ -78,12 +94,13 @@ public sealed class ParametroService(Parametros valores)
 public sealed record Sessao(string Login, Perfil Perfil, string? Territorio);
 public sealed record SolicitacaoCmd(Guid PacienteId, Guid ItemId, int Prioridade, string Justificativa, string DadosClinicos,
     bool Rascunho = false, bool ConfirmarDuplicidade = false);
-public sealed record DecisaoCmd(Estado Destino, string? Motivo);
+/// <summary>UC25–UC28: decisão; ao autorizar, o médico define a prioridade (UC26 passo 1) e pode deixar observação (A1).</summary>
+public sealed record DecisaoCmd(Estado Destino, string? Motivo, int? Prioridade = null);
 public sealed record MarcacaoCmd(Guid SolicitacaoId, Guid VagaId, string? Motivo);
 public sealed record SolicitacaoDto(Guid Id, string Paciente, string Item, Guid ItemId, int Prioridade, Estado Estado,
-    string Justificativa, string DadosClinicos, string? Motivo);
+    string Justificativa, string DadosClinicos, string? Motivo, string? Complemento = null);
 public sealed record ComprovanteDto(Guid Id, string Paciente, string Item, string Unidade, DateTimeOffset Horario,
-    SituacaoMarcacao Situacao, SituacaoSync? Sincronizacao = null);
+    SituacaoMarcacao Situacao, SituacaoSync? Sincronizacao = null, string? Endereco = null, string? Orientacoes = null);
 
 public sealed class EscopoPolicy
 {

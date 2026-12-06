@@ -8,6 +8,19 @@ public sealed class GrambDb(DbContextOptions<GrambDb> options) : DbContext(optio
 {
     public IQueryable<T> Consultar<T>() where T : class => Set<T>();
     public void Adicionar<T>(T entidade) where T : class => Set<T>().Add(entidade);
+    public void Remover<T>(T entidade) where T : class => Set<T>().Remove(entidade);
+
+    public async Task Transacao(Func<Task> acao, CancellationToken ct)
+    {
+        if (Database.CurrentTransaction is not null)
+        {
+            await acao();
+            return;
+        }
+        await using var transacao = await Database.BeginTransactionAsync(ct);
+        await acao();
+        await transacao.CommitAsync(ct);
+    }
 
     public async Task Salvar(CancellationToken ct)
     {
@@ -24,13 +37,20 @@ public sealed class GrambDb(DbContextOptions<GrambDb> options) : DbContext(optio
     protected override void OnModelCreating(ModelBuilder model)
     {
         Tabela<Usuario>("usuarios").HasIndex(x => x.Login).IsUnique();
-        Tabela<Paciente>("pacientes").HasIndex(x => x.Codigo).IsUnique();
+        var paciente = Tabela<Paciente>("pacientes");
+        paciente.HasIndex(x => x.Codigo).IsUnique();
+        paciente.HasIndex(x => x.Cns).IsUnique();
+        paciente.HasIndex(x => x.Cpf).IsUnique();
         Tabela<ItemAgendamento>("itens_agendamento");
-        Tabela<Carga>("cargas");
+        Tabela<Carga>("cargas").HasIndex(x => new { x.Resultado, x.Instante });
+        var inconsistencia = Tabela<Inconsistencia>("inconsistencias");
+        inconsistencia.HasIndex(x => x.CargaId);
+        inconsistencia.HasOne<Carga>().WithMany().HasForeignKey(x => x.CargaId);
         Tabela<Auditoria>("auditoria");
 
         var agenda = Tabela<Agenda>("agendas");
         agenda.HasIndex(x => new { x.ItemId, x.Competencia, x.Unidade }).IsUnique();
+        agenda.Property(x => x.Version).IsConcurrencyToken();
         agenda.HasOne<ItemAgendamento>().WithMany().HasForeignKey(x => x.ItemId);
 
         var vaga = Tabela<Vaga>("vagas");
@@ -69,12 +89,18 @@ public sealed class GrambDb(DbContextOptions<GrambDb> options) : DbContext(optio
         atendimento.HasIndex(x => x.AgendamentoId).IsUnique();
         atendimento.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
         var outbox = Tabela<OutboxSync>("outbox_sync");
-        outbox.HasOne<Agendamento>().WithMany().HasForeignKey(x => x.AgendamentoId);
         outbox.HasIndex(x => new { x.Situacao, x.Proxima });
+        outbox.HasIndex(x => x.AlvoId);
+
+        var alteracao = Tabela<AlteracaoAgenda>("alteracoes_agenda");
+        alteracao.HasIndex(x => new { x.AgendaId, x.Status });
+        alteracao.HasOne<Agenda>().WithMany().HasForeignKey(x => x.AgendaId);
 
         var indicador = Tabela<Indicador>("indicadores");
         indicador.HasIndex(x => new { x.ItemId, x.Unidade, x.Geres, x.Competencia }).IsUnique();
         indicador.Property(x => x.Score).HasPrecision(12, 4);
+
+        Tabela<Notificacao>("notificacoes").HasIndex(x => new { x.Destino, x.Territorio, x.CriadaEm });
 
         var limiar = Tabela<Limiar>("limiares");
         limiar.HasIndex(x => x.Nome).IsUnique();

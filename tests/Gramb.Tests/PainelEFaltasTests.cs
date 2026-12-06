@@ -10,7 +10,9 @@ internal sealed class RepositorioMemoria : IRepositorio
     private readonly List<object> itens = [];
     public IQueryable<T> Consultar<T>() where T : class => itens.OfType<T>().AsQueryable();
     public void Adicionar<T>(T entidade) where T : class => itens.Add(entidade);
+    public void Remover<T>(T entidade) where T : class => itens.Remove(entidade);
     public Task Salvar(CancellationToken ct = default) => Task.CompletedTask;
+    public Task Transacao(Func<Task> acao, CancellationToken ct = default) => acao();
 }
 
 internal sealed class RelogioFixo(DateTimeOffset agora) : TimeProvider

@@ -28,8 +28,14 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Autor")
+                        .HasColumnType("text");
+
                     b.Property<DateOnly>("Competencia")
                         .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("EnviadaEm")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Geres")
                         .IsRequired()
@@ -38,9 +44,19 @@ namespace Gramb.Infrastructure.Migrations
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Motivo")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Unidade")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
 
                     b.HasKey("Id");
 
@@ -56,8 +72,17 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AguardandoRealocacao")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("CotaId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Motivo")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Origem")
+                        .HasColumnType("text");
 
                     b.Property<int>("Situacao")
                         .IsConcurrencyToken()
@@ -136,6 +161,57 @@ namespace Gramb.Infrastructure.Migrations
                     b.ToTable("alertas", (string)null);
                 });
 
+            modelBuilder.Entity("Gramb.Domain.AlteracaoAgenda", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgendaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Autor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("DecididaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecididaPor")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("HorarioAnterior")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("HorarioNovo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MotivoDevolucao")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("VagaId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AgendaId", "Status");
+
+                    b.ToTable("alteracoes_agenda", (string)null);
+                });
+
             modelBuilder.Entity("Gramb.Domain.Atendimento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -205,10 +281,34 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Autor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Causa")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("Fim")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("Instante")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("Manual")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Rejeitados")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Resultado")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Volume")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Resultado", "Instante");
 
                     b.ToTable("cargas", (string)null);
                 });
@@ -233,6 +333,9 @@ namespace Gramb.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuantidadeProposta")
                         .HasColumnType("integer");
 
                     b.Property<int>("Usadas")
@@ -325,6 +428,34 @@ namespace Gramb.Infrastructure.Migrations
                     b.HasIndex("SolicitacaoId");
 
                     b.ToTable("historico_estado", (string)null);
+                });
+
+            modelBuilder.Entity("Gramb.Domain.Inconsistencia", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Campo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CargaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Registro")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CargaId");
+
+                    b.ToTable("inconsistencias", (string)null);
                 });
 
             modelBuilder.Entity("Gramb.Domain.Indicador", b =>
@@ -435,13 +566,49 @@ namespace Gramb.Infrastructure.Migrations
                     b.ToTable("limiares", (string)null);
                 });
 
+            modelBuilder.Entity("Gramb.Domain.Notificacao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Destino")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LidaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LidaPor")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Mensagem")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Territorio")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Destino", "Territorio", "CriadaEm");
+
+                    b.ToTable("notificacoes", (string)null);
+                });
+
             modelBuilder.Entity("Gramb.Domain.OutboxSync", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AgendamentoId")
+                    b.Property<Guid>("AlvoId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Falhas")
@@ -465,7 +632,7 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AgendamentoId");
+                    b.HasIndex("AlvoId");
 
                     b.HasIndex("Situacao", "Proxima");
 
@@ -478,8 +645,14 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Cns")
+                        .HasColumnType("text");
+
                     b.Property<string>("Codigo")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Cpf")
                         .HasColumnType("text");
 
                     b.Property<string>("Municipio")
@@ -492,7 +665,13 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Cns")
+                        .IsUnique();
+
                     b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.HasIndex("Cpf")
                         .IsUnique();
 
                     b.ToTable("pacientes", (string)null);
@@ -503,6 +682,9 @@ namespace Gramb.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Complemento")
+                        .HasColumnType("text");
 
                     b.Property<string>("DadosClinicos")
                         .IsRequired()
@@ -547,7 +729,14 @@ namespace Gramb.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Login")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -583,6 +772,9 @@ namespace Gramb.Infrastructure.Migrations
 
                     b.Property<bool>("Ocupada")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
 
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
@@ -635,6 +827,15 @@ namespace Gramb.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Gramb.Domain.AlteracaoAgenda", b =>
+                {
+                    b.HasOne("Gramb.Domain.Agenda", null)
+                        .WithMany()
+                        .HasForeignKey("AgendaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Gramb.Domain.Atendimento", b =>
                 {
                     b.HasOne("Gramb.Domain.Agendamento", null)
@@ -677,11 +878,11 @@ namespace Gramb.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Gramb.Domain.OutboxSync", b =>
+            modelBuilder.Entity("Gramb.Domain.Inconsistencia", b =>
                 {
-                    b.HasOne("Gramb.Domain.Agendamento", null)
+                    b.HasOne("Gramb.Domain.Carga", null)
                         .WithMany()
-                        .HasForeignKey("AgendamentoId")
+                        .HasForeignKey("CargaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

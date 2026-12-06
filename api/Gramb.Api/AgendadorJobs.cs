@@ -39,11 +39,19 @@ public sealed class AgendadorJobs(IServiceScopeFactory escopos, ParametroService
         var repo = servicos.GetRequiredService<IRepositorio>();
         var carga = servicos.GetRequiredService<CargaCmceService>();
         var agora = relogio.GetUtcNow();
-        var hoje = TimeZoneInfo.ConvertTime(agora, parametros.Fuso).Date;
+        var local = TimeZoneInfo.ConvertTime(agora, parametros.Fuso);
         var competencia = parametros.Competencia(agora);
-        var ultima = repo.Consultar<Carga>().OrderByDescending(x => x.Instante).FirstOrDefault();
+        var ultimaValida = repo.Consultar<Carga>().Where(x => x.Resultado != ResultadoCarga.Falha)
+            .OrderByDescending(x => x.Instante).FirstOrDefault();
+        var ultimaTentativa = repo.Consultar<Carga>().OrderByDescending(x => x.Instante).FirstOrDefault();
         var semHistorico = !repo.Consultar<Indicador>().Any(x => x.Competencia < competencia);
-        if (ultima is null || semHistorico || TimeZoneInfo.ConvertTime(ultima.Instante, parametros.Fuso).Date < hoje)
+        // P-C02: carga diária a partir da hora configurada (madrugada); a primeira execução não espera a janela.
+        var devida = ultimaValida is null || semHistorico ||
+            (TimeZoneInfo.ConvertTime(ultimaValida.Instante, parametros.Fuso).Date < local.Date && local.Hour >= parametros.Valores.HoraCarga);
+        // UC09 E1: depois de uma falha, só tenta de novo após o intervalo configurado.
+        var aguardando = ultimaTentativa is not null && (ultimaTentativa.Resultado == ResultadoCarga.Falha || semHistorico) &&
+            agora - ultimaTentativa.Instante < TimeSpan.FromMinutes(parametros.Valores.CargaNovaTentativaMinutos);
+        if (devida && !aguardando)
             await carga.Carregar(ct);
         else
             await carga.AtualizarIndicadores(ct);
@@ -60,7 +68,7 @@ public sealed class AgendadorJobs(IServiceScopeFactory escopos, ParametroService
             .OrderBy(x => x.Proxima).ToArray();
         foreach (var evento in pendencias.Where(x => x.Proxima <= agora))
         {
-            if (evento.Operacao == "desmarcar" && pendencias.Any(x => x.AgendamentoId == evento.AgendamentoId &&
+            if (evento.Operacao == "desmarcar" && pendencias.Any(x => x.AlvoId == evento.AlvoId &&
                 x.Operacao == "marcar")) continue;
             try
             {
