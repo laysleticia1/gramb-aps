@@ -1,0 +1,44 @@
+' Figura S25 – Sequência de projeto do UC25 Avaliar solicitação. Classes: AvaliacaoPage → AvaliacaoController → AvaliacaoService; entidades: Solicitacao, Paciente.
+@startuml S25_UC25
+title S25 – UC25 Avaliar solicitação (abstrato: UC26, UC27, UC28)
+autonumber
+actor "Médico regulador" as Med
+boundary "AvaliacaoPage\n«React Page»" as Page
+control "AvaliacaoController\n«RestController»" as Ctrl
+control "AvaliacaoService\n«Service»" as Svc
+control "AuditoriaService\n«Service»" as Aud
+database "SolicitacaoRepository" as Solicitacoes
+database "PacienteRepository" as Pacientes
+database "HistoricoEstadoRepository" as Historico
+
+Med -> Page : abre as pendentes, com filtros (passo 1)
+Page -> Ctrl : GET /api/avaliacoes?item=&prioridade=
+Ctrl -> Svc : Pendentes(sessao, item, prioridade)
+Svc -> Solicitacoes : estado AguardandoAvaliacao
+Svc -> Pacientes : nome do paciente (dado pessoal)
+Svc -> Historico : instante do envio
+Svc -> Svc : ordena por prioridade e tempo (passo 2, RF36)
+Svc -> Aud : Registrar("Consultar solicitação") (RNF14)
+Ctrl --> Page : PendenteDto[] (justificativa, dados clínicos, complemento)
+opt A1 (passo 3): consultar o histórico do paciente
+  Page -> Ctrl : GET /api/avaliacoes/{id}/historico
+  Ctrl -> Svc : HistoricoPaciente(sessao, id)
+  Svc -> Historico : eventos desta solicitação
+  Svc -> Solicitacoes : outras solicitações do paciente
+  Svc -> Aud : Registrar("Consultar histórico do paciente")
+  Ctrl --> Page : HistoricoPacienteDto
+end
+Med -> Page : escolhe a decisão (passo 4)
+Page -> Ctrl : POST /api/avaliacoes/{id} { destino }
+Ctrl -> Svc : Decidir(...) → especialização UC26, UC27 ou UC28 (passo 5)
+alt E1 (passo 3): já decidida por outro regulador
+  Svc --> Ctrl : RegraException (estado ≠ AguardandoAvaliacao ou token de concorrência)
+  Ctrl --> Page : 422
+  Page -> Ctrl : GET /api/avaliacoes (recarrega)
+end
+
+legend right
+  Divergências [validar]
+  • Avaliação e decisão estão na mesma página (DecisaoPage incorporada à AvaliacaoPage), divergência aceita.
+endlegend
+@enduml

@@ -1,0 +1,43 @@
+' Figura S29 – Sequência de projeto do UC29 Consultar fila de pacientes. Classes: FilaDePacientesPage → FilaController → FilaService; entidades: EntradaFila, Solicitacao, ItemAgendamento.
+@startuml S29_UC29
+title S29 – UC29 Consultar fila de pacientes
+autonumber
+actor "Operador da Central / SMS" as Op
+actor "Gestor" as Gestor
+boundary "FilaDePacientesPage\n«React Page»" as Page
+control "FilaController\n«RestController»" as Ctrl
+control "FilaService\n«Service»" as Svc
+control "EscopoPolicy\n«Service»" as Escopo
+database "EntradaFilaRepository" as Entradas
+database "ItemAgendamentoRepository" as Itens
+database "CotaRepository" as Cotas
+
+Op -> Page : acessa a fila e filtra por item, prioridade ou município (passos 1 e 4)
+Page -> Ctrl : GET /api/fila?item=&prioridade=&municipio=&pagina=&tamanho=
+Ctrl -> Svc : Listar(sessao, FiltroFila)
+Svc -> Escopo : Exigir(SMS, Médico, Central) (passo 2)
+note right of Svc : SMS: só o próprio município (RF16)
+Svc -> Entradas : entradas ativas do escopo
+Svc -> Svc : Ordenar (RN08: prioridade, autorização, ordem) (passo 3)
+Svc -> Svc : posição na fila do item e município; tempo de espera (RF40)
+Svc -> Svc : página (até 200 por página, RNF15)
+Svc -> Itens : nome do item
+Ctrl --> Page : FilaDto (sem nome de paciente)
+alt E1 (passo 3): fila vazia no recorte
+  Page -> Op : estado vazio
+end
+opt A1 (passo 3, D10): o Gestor vê só totais e tempo médio
+  Gestor -> Page : acessa a fila
+  Page -> Ctrl : GET /api/fila/resumo?item=
+  Ctrl -> Svc : Resumo(sessao, item)
+  Svc -> Cotas : municípios da Geres (Gestor Geres)
+  Svc -> Entradas : agrega total, tempo médio e prioridades
+  Ctrl --> Page : ResumoFilaDto[]
+  note over Page : GET /api/fila pelo Gestor → 403
+end
+
+legend right
+  Divergências [validar]
+  • V01: sem entidade Municipio, os municípios da Geres vêm das cotas e do catálogo textual.
+endlegend
+@enduml

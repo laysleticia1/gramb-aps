@@ -1,0 +1,41 @@
+' Figura S35 – Sequência de projeto do UC35 Registrar atendimento. Classes: AtendimentoPage → AtendimentoController → AtendimentoService; entidades: Agendamento, Atendimento, Indicador.
+@startuml S35_UC35
+title S35 – UC35 Registrar atendimento
+autonumber
+actor "Operador da UE" as Ue
+boundary "AtendimentoPage\n«React Page»" as Page
+control "AtendimentoController\n«RestController»" as Ctrl
+control "AtendimentoService\n«Service»" as Svc
+control "AuditoriaService\n«Service»" as Aud
+control "AgendadorJobs\n«HostedService»" as Jobs
+control "CargaCmceService\n«Service»" as Carga
+database "AgendamentoRepository" as Agendamentos
+database "AtendimentoRepository" as Atendimentos
+database "IndicadorRepository" as Indicadores
+
+Ue -> Page : abre as marcações do dia (passo 1)
+Page -> Ctrl : GET /api/atendimentos?dia=
+Ctrl -> Svc : Listar(sessao, dia) — só a unidade do operador
+Svc -> Aud : Registrar("Consultar marcação do dia") (RNF14)
+Ctrl --> Page : pacientes marcados (passo 2)
+Ue -> Page : registra a chegada e o atendimento (passo 3)
+alt registro individual
+  Page -> Ctrl : POST /api/atendimentos/{id} { compareceu: true }
+else A1 (passo 3): registro em lote ao fim do dia
+  Page -> Ctrl : POST /api/atendimentos/lote [ {id, compareceu} ... ]
+end
+Ctrl -> Svc : Registrar / RegistrarLote (tudo ou nada)
+alt E1 (passo 3): marcação já registrada
+  Svc --> Ctrl : RegraException → 422
+else válido
+  Svc -> Agendamentos : Situacao = Realizada (passo 4)
+  Svc -> Atendimentos : Adicionar(Atendimento)
+  Svc -> Svc : Solicitacao.Transitar(Realizada)
+  Svc -> Aud : Registrar("Registrar atendimento")
+  Svc -> Agendamentos : Salvar()
+  Ctrl --> Page : 204 / { registrados }
+end
+note over Page : E2 (passo 4): em falha, os registros permanecem no formulário
+Jobs -> Carga : AtualizarIndicadores() — ocupação efetiva (AD09, RN11)
+Carga -> Indicadores : realizados e faltas da competência
+@enduml

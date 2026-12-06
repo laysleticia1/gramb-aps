@@ -1,0 +1,53 @@
+' Figura S36 – Sequência de projeto do UC36 Registrar não comparecimento. Classes: AtendimentoPage → AtendimentoController → AtendimentoService; entidades: Agendamento, Atendimento, Indicador.
+@startuml S36_UC36
+title S36 – UC36 Registrar não comparecimento
+autonumber
+actor "Operador da UE" as Ue
+control "AgendadorJobs\n«HostedService»\n(ator Temporizador)" as Jobs
+boundary "AtendimentoPage\n«React Page»" as Page
+control "AtendimentoController\n«RestController»" as Ctrl
+control "AtendimentoService\n«Service»" as Svc
+control "ParametroService\n«Service»" as Param
+control "AuditoriaService\n«Service»" as Aud
+database "AgendamentoRepository" as Agendamentos
+database "AtendimentoRepository" as Atendimentos
+database "HistoricoEstadoRepository" as Historico
+
+Ue -> Page : abre as marcações do dia e seleciona o ausente (passos 1 e 2)
+Page -> Ctrl : POST /api/atendimentos/{id} { compareceu: false, motivo? }
+note right of Page : A1 (passo 3): motivo da ausência, se conhecido
+Ctrl -> Svc : Registrar(sessao, id, false, motivo)
+alt E1 (passo 3): marcação já registrada como realizada
+  Svc --> Ctrl : RegraException → 422
+else válido
+  Svc -> Agendamentos : Situacao = Faltou (passo 4)
+  Svc -> Atendimentos : Adicionar(Atendimento: compareceu = false, motivo)
+  Svc -> Historico : Faltou (autor, motivo)
+  Svc -> Aud : Registrar("Registrar não comparecimento")
+  Ctrl --> Page : 204 → entra na perda secundária (RF19)
+end
+== A2 (passo 1): falta automática após 48 h (RN11, P-C11, AD10) ==
+Jobs -> Svc : RegistrarFaltasAutomaticas()
+Svc -> Param : PrazoFaltaAutomatica (48 h, AD08)
+Svc -> Agendamentos : ativas com horário + 48 h ≤ agora e sem registro
+loop cada marcação vencida
+  Svc -> Agendamentos : Situacao = Faltou
+  Svc -> Atendimentos : Adicionar(Atendimento: Automatico = true)
+  Svc -> Historico : Faltou (autor: Temporizador)
+  Svc -> Aud : Registrar("Registrar falta automática")
+end
+opt correção posterior pela unidade (P-C11)
+  Ue -> Page : corrige a falta automática com motivo
+  Page -> Ctrl : POST /api/atendimentos/{id}/corrigir { motivo }
+  Ctrl -> Svc : CorrigirFalta(sessao, id, motivo)
+  Svc -> Param : PrazoCorrecaoFalta (7 dias)
+  Svc -> Atendimentos : CorrigirFaltaAutomatica() → compareceu
+  Svc -> Historico : Realizada (correção)
+end
+
+legend right
+  Divergências [validar]
+  • V03: a RN06 diz que "faltou" é final; a P-C11 permite corrigir a falta automática.
+    O código permite a correção só para a falta automática, em até 7 dias (parâmetro).
+endlegend
+@enduml

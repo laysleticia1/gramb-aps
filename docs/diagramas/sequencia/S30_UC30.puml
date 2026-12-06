@@ -1,0 +1,28 @@
+' Figura S30 – Sequência de projeto do UC30 Atualizar fila de pacientes. Sem tela e sem controle próprio: FilaService é chamado por AvaliacaoService (UC26) e MarcacaoService (UC31, UC33, UC34); entidades: EntradaFila, Solicitacao, HistoricoEstado.
+@startuml S30_UC30
+title S30 – UC30 Atualizar fila de pacientes (incluído por UC26, UC31 e UC33)
+autonumber
+control "AvaliacaoService\n«Service»" as Aval
+control "MarcacaoService\n«Service»" as Marc
+control "FilaService\n«Service»" as Fila
+database "EntradaFilaRepository" as Entradas
+database "HistoricoEstadoRepository" as Historico
+
+== Inserir (UC26: autorização) ==
+Aval -> Fila : Inserir(solicitacao, agora) (passo 1)
+Fila -> Entradas : Adicionar(EntradaFila: prioridade, AutorizadaEm, Ordem)
+alt E1 (passo 2): entrada já existente
+  Entradas --> Fila : índice único por solicitação impede a duplicação
+end
+Aval -> Historico : Autorizada (passo 4)
+
+== Retirar (UC31: marcação) ==
+Marc -> Fila : Ordenar(entradas do município e item) — primeira da fila (RN08)
+Marc -> Fila : Alterar(entrada, ativa: false) (passo 2)
+Marc -> Historico : Marcada
+
+== Reinserir (UC33 e UC34 A1: desmarcação) ==
+Marc -> Fila : Alterar(entrada, ativa: true)
+note right of Fila : A1 (RN10): volta com a AutorizadaEm original;\na posição é recalculada pela ordenação (passo 3)
+Marc -> Historico : Autorizada (motivo da desmarcação)
+@enduml

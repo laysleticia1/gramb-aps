@@ -1,0 +1,57 @@
+' Figura S31 – Sequência de projeto do UC31 Realizar marcação. Classes: MarcacaoPage → MarcacaoController → MarcacaoService, que chama FilaService e ComprovanteService; entidades: Agendamento, Vaga, Cota, EntradaFila.
+@startuml S31_UC31
+title S31 – UC31 Realizar marcação
+autonumber
+actor "Operador da SMS" as Sms
+boundary "MarcacaoPage\n«React Page»" as Page
+control "MarcacaoController\n«RestController»" as Ctrl
+control "MarcacaoService\n«Service»" as Svc
+control "FilaService\n«Service»" as Fila
+control "ComprovanteService\n«Service»" as Comp
+control "AgendadorJobs\n«HostedService»" as Jobs
+boundary "CmceGateway\n«Adapter»" as Gw
+database "VagaRepository" as Vagas
+database "CotaRepository" as Cotas
+database "AgendamentoRepository" as Agendamentos
+database "OutboxSyncRepository" as Outbox
+actor "CMCE\n«sistema externo»" as Cmce
+
+Sms -> Page : abre a fila do município (passo 1)
+Page -> Ctrl : GET /api/fila?tamanho=200 e GET /api/agendas?apenasLivres=true
+Ctrl --> Page : paciente de maior prioridade e vagas disponíveis (passo 2)
+Sms -> Page : escolhe a vaga e confirma (passos 3 e 5)
+Page -> Ctrl : POST /api/marcacoes { solicitacaoId, vagaId, motivo? }
+Ctrl -> Svc : Marcar(sessao, MarcacaoCmd)
+Svc -> Fila : Ordenar(fila do município e item)
+opt A1 (passo 3, P-C10): fora da ordem
+  note right of Svc : sem justificativa → 422; com justificativa → auditoria
+end
+Svc -> Vagas : vaga disponível de agenda aceita, futura e do item
+Svc -> Cotas : cota do município no item, competência e Geres (RN07)
+Svc -> Vagas : Vaga.Ocupar() (RN10)
+Svc -> Cotas : Cota.Debitar()
+alt E1 (passo 4): cota esgotada
+  Cotas --> Svc : RegraException("Solicite o remanejamento (UC22)")
+  Ctrl --> Page : 422
+else E2 (passo 4): vaga ocupada por outro operador
+  Vagas --> Svc : conflito de Version (RNF13)
+  Ctrl --> Page : 409/422 → a tela recarrega as vagas
+else válido
+  Svc -> Fila : Alterar(entrada, false) (UC30)
+  Svc -> Agendamentos : Adicionar(Agendamento) + Historico(Marcada)
+  Svc -> Outbox : Adicionar(OutboxSync "marcar") — mesma transação (AD04)
+  Svc -> Agendamentos : Salvar()
+  Svc -> Comp : Listar(sessao, id) (UC32)
+  Ctrl --> Page : ComprovanteDto { sincronizacao: Pendente }
+end
+... a cada 10 s ...
+Jobs -> Outbox : eventos pendentes
+Jobs -> Gw : Enviar(evento)
+Gw -> Cmce : registra a marcação (passo 6)
+alt E3 (passo 6): CMCE indisponível
+  Jobs -> Outbox : nova tentativa (1, 5, 15 min); esgotadas → Falhou (R02)
+else enviado
+  Jobs -> Outbox : Situacao = Enviado
+end
+note over Page : o comprovante e a marcação mostram\na sincronização (pendente, sincronizado ou falha)
+@enduml

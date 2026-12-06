@@ -1,0 +1,57 @@
+' Figura S23 – Sequência de projeto do UC23 Realizar solicitação. Classes: SolicitacaoPage → SolicitacaoController → SolicitacaoService; entidades: Solicitacao, Paciente, ItemAgendamento, HistoricoEstado.
+@startuml S23_UC23
+title S23 – UC23 Realizar solicitação
+autonumber
+actor "Operador da SMS" as Sms
+boundary "SolicitacaoPage\n«React Page»" as Page
+control "SolicitacaoController\n«RestController»" as Ctrl
+control "SolicitacaoValidator\n«FluentValidation»" as Val
+control "SolicitacaoService\n«Service»" as Svc
+control "AuditoriaService\n«Service»" as Aud
+database "PacienteRepository" as Pacientes
+database "SolicitacaoRepository" as Solicitacoes
+database "HistoricoEstadoRepository" as Historico
+
+Sms -> Page : informa CNS ou CPF fictício (passo 1)
+Page -> Ctrl : GET /api/solicitacoes/pacientes?documento=
+Ctrl -> Svc : BuscarPaciente(sessao, documento)
+Svc -> Pacientes : por CNS/CPF no município do operador (RF16)
+Svc -> Aud : Registrar("Buscar paciente") (RNF14)
+alt paciente encontrado (passo 2)
+  Ctrl --> Page : 200 PacienteDto
+else A1 (passo 2): não encontrado
+  Ctrl --> Page : 404
+  Sms -> Page : nome e documento fictício (dados mínimos)
+  Page -> Ctrl : POST /api/solicitacoes/pacientes
+  Ctrl -> Svc : CadastrarPaciente(sessao, PacienteCmd)
+  Svc -> Svc : Paciente.DefinirDocumentos() (só CNS/CPF fictícios)
+  Svc -> Pacientes : Adicionar + Salvar
+  Ctrl --> Page : 200 PacienteDto
+end
+Sms -> Page : item, prioridade, justificativa e dados clínicos (passo 3)
+Page -> Ctrl : POST /api/solicitacoes
+Ctrl -> Val : ValidateAsync(cmd)
+alt E1 (passo 4): campo obrigatório ausente
+  Ctrl --> Page : 422 indicando o campo
+end
+Ctrl -> Svc : Criar(sessao, SolicitacaoCmd)
+Svc -> Solicitacoes : há pedido em aberto do paciente para o item?
+alt E2 (passo 4): duplicidade sem confirmação
+  Svc --> Ctrl : RegraException → 422 (pede confirmação)
+else válido
+  Svc -> Solicitacoes : Adicionar(Solicitacao)
+  Svc -> Historico : Adicionar(Rascunho)
+  opt fluxo básico (passo 5): enviar
+    Svc -> Historico : Transitar(AguardandoAvaliacao) (RN06)
+  end
+  note right of Svc : A2 (passo 5): rascunho fica em Rascunho
+  Svc -> Aud : Registrar("Criar solicitação")
+  Svc -> Solicitacoes : Salvar() — E3: falha não grava nada
+  Ctrl --> Page : 200 { id } → encaminhada ao UC25
+end
+
+legend right
+  Divergências [validar]
+  • V13: CNS/CPF só fictícios (CNS com prefixo 000; CPF com dígito inválido).
+endlegend
+@enduml

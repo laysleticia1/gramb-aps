@@ -220,7 +220,21 @@ e revisão.
 
 Cada item é marcado quando build, testes e STATUS estiverem em dia. ★ indica a meta mínima de 07/12 (16 UCs).
 
-**Placar da meta: 15 / 16** · Placar geral: 15 / 30 (atualizado em 05/12/2026)
+**Placar da meta: 16 / 16** · Placar geral: **30 / 30** (atualizado em 06/12/2026)
+
+Entrega final de 06/12:
+- **Concluídos:** UC22, UC23, UC24, UC15–UC18, UC33 e UC34, mais os ajustes de UC26–UC28 e UC32.
+- **Verificação:** 60 testes xUnit passam.
+- **Diagramas:** S21–S36 em PlantUML e conferência em `docs/CONFORMIDADE.md`.
+- **Migrações novas:**
+  - `UC22UC24NotificacoesEPacientes`;
+  - `UC15UC18AgendasERealocacao`: renomeia a coluna do Outbox sem perder dados e mantém as agendas existentes como aceitas.
+- **Pendente com o usuário:** rodar `node tests/fluxo.mjs` com a API no ar.
+
+Entrega de 06/12:
+- **Concluídos:** UC08 (QuestPDF e ClosedXML instalados, sem vulnerabilidades conhecidas), UC29, UC10, UC09, UC19 e UC20.
+- **Verificação:** 45 testes xUnit passam.
+- **Migrações novas:** `UC10GerenciarUsuarios`, `UC09ImportarDadosCmce` e `UC19LiberarCotas`, revisadas para não perder dados.
 
 Entrega de 05/12 (a meta foi antecipada para o mesmo dia):
 - **Concluídos:** 15 UCs da meta. Build e 24 testes xUnit passam.
@@ -232,26 +246,26 @@ Entrega de 05/12 (a meta foi antecipada para o mesmo dia):
 
 **F0 Fundações**
 - [x] ParametroService (AD08)
-- [ ] Auditoria antes, depois e motivo (feito: antes e depois; falta o motivo)
-- [ ] Notificacao e NotificacaoService
-- [ ] OutboxSync generalizado (feito: `Situacao` e `UltimoErro`; falta `Tipo`/`AlvoId`)
-- [ ] Catálogo territorial fictício (feito: segunda Geres e unidade no simulador; faltam municípios e endereços)
-- [ ] EscopoPolicy completa (feito: indicadores, filtros e cotas; falta unidade nos demais módulos)
+- [x] Auditoria antes e depois (a justificativa vai no valor novo)
+- [x] Notificacao e NotificacaoService
+- [x] OutboxSync generalizado (`AlvoId`, `Situacao`, `UltimoErro`)
+- [x] Catálogo territorial fictício (2 Geres, 2 unidades com endereço, 3 municípios)
+- [x] EscopoPolicy completa (indicadores, filtros, cotas; unidade e município verificados nos Services)
 - [x] Repositório falso para testes
 
 **F1 Agendas e cotas**
-- [ ] UC15 Elaborar agenda
-- [ ] UC16 Atualizar agenda
-- [ ] UC17 Registrar agenda na regulação
-- [ ] UC18 Registrar atualizações das agendas
-- [ ] UC19 Liberar cotas às Geres
-- [ ] UC20 Distribuir cotas aos municípios
+- [x] UC15 Elaborar agenda
+- [x] UC16 Atualizar agenda
+- [x] UC17 Registrar agenda na regulação
+- [x] UC18 Registrar atualizações das agendas
+- [x] UC19 Liberar cotas às Geres
+- [x] UC20 Distribuir cotas aos municípios
 - [x] ★ UC21 Consultar cotas
-- [ ] UC22 Remanejar vagas disponíveis
+- [x] UC22 Remanejar vagas disponíveis
 
 **F2 Marcação, realocação e faltas**
-- [ ] UC33 Desmarcar agendamento
-- [ ] UC34 Realocar pacientes
+- [x] UC33 Desmarcar agendamento
+- [x] UC34 Realocar pacientes
 - [x] ★ UC35 Registrar atendimento
 - [x] ★ UC36 Registrar não comparecimento
 
@@ -263,28 +277,28 @@ Entrega de 05/12 (a meta foi antecipada para o mesmo dia):
 - [x] ★ UC05 Consultar médias da fila
 - [x] ★ UC06 Configurar limiares
 - [x] ★ UC07 Alertar especialidades críticas
-- [ ] ★ UC08 Exportar painel (código pronto; falta instalar QuestPDF/ClosedXML e escrever os adaptadores)
+- [x] ★ UC08 Exportar painel
 - [x] ★ UC11 Consultar oferta por Geres e unidade
 - [x] ★ UC12 Consultar perdas primária e secundária
 - [x] ★ UC13 Consultar prazo e vagas livres
 
 **F4 Integração e usuários**
-- [ ] UC09 Importar dados do CMCE
-- [ ] UC10 Gerenciar usuários e perfis
+- [x] UC09 Importar dados do CMCE
+- [x] UC10 Gerenciar usuários e perfis
 - [x] ★ UC31 Realizar marcação
 
 **F5 Regulação**
-- [ ] UC23 Realizar solicitação
-- [ ] UC24 Ajustar solicitação
+- [x] UC23 Realizar solicitação
+- [x] UC24 Ajustar solicitação
 - [x] ★ UC25 Avaliar solicitação
-- [ ] UC29 Consultar fila de pacientes
-- [ ] Ajustes em UC14, UC26, UC27, UC28 e UC32
+- [x] UC29 Consultar fila de pacientes
+- [x] Ajustes em UC14, UC26, UC27, UC28 e UC32
 
 **F6 Diagramas e conformidade**
-- [ ] S21 · [ ] S22 · [ ] S23 · [ ] S24 · [ ] S25 · [ ] S26 · [ ] S27 · [ ] S28
-- [ ] S29 · [ ] S30 · [ ] S31 · [ ] S32 · [ ] S33 · [ ] S34 · [ ] S35 · [ ] S36
-- [ ] Conferência documentação × código dos 36 UCs
-- [ ] Rastreabilidade 7.1 e STATUS finais
+- [x] S21 · [x] S22 · [x] S23 · [x] S24 · [x] S25 · [x] S26 · [x] S27 · [x] S28
+- [x] S29 · [x] S30 · [x] S31 · [x] S32 · [x] S33 · [x] S34 · [x] S35 · [x] S36 (PlantUML; falta renderizar e inserir no PDF)
+- [x] Conferência documentação × código dos 36 UCs (`docs/CONFORMIDADE.md`)
+- [x] STATUS final; rastreabilidade pronta em `CONFORMIDADE.md` para levar à Arquitetura 7.1 (V26)
 
 ---
 

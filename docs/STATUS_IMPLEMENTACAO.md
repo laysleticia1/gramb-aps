@@ -2,7 +2,11 @@
 
 A tabela cobre os 36 casos do Documento Mestre. As referências de arquitetura orientaram as dependências entre camadas. O fluxo abaixo usa dados fictícios e o adaptador simulado do CMCE.
 
-Atualização de 05/12/2026 (meta da entrega final, ver `docs/PLANO_IMPLEMENTACAO.md`): 15 casos passaram a Implementado. O UC08 está pronto, mas falta instalar QuestPDF e ClosedXML. Build e 24 testes xUnit passam. O `tests/fluxo.mjs` foi ampliado para cobrir painel, escopo e limiares e precisa ser executado com a API rodando.
+Atualização de 06/12/2026 (ver `docs/PLANO_IMPLEMENTACAO.md` e `docs/CONFORMIDADE.md`):
+- Os 36 casos de uso estão implementados. Os 30 que estavam parciais ou pendentes foram concluídos, e UC14, UC26–UC28 e UC32 receberam as lacunas encontradas na conferência.
+- Build, 60 testes xUnit e build da web passam.
+- Diagramas S21–S36 estão em `docs/diagramas/sequencia/`.
+- O `tests/fluxo.mjs` cobre o fluxo de ponta a ponta e ainda precisa ser executado com a API rodando e banco descartável.
 
 | Caso | Nome | Estado | Cobertura e lacunas |
 | --- | --- | --- | --- |
@@ -13,39 +17,39 @@ Atualização de 05/12/2026 (meta da entrega final, ver `docs/PLANO_IMPLEMENTACA
 | UC05 | Consultar médias da fila | Implementado | `MovimentacaoDaFilaPage` com médias mensais de entradas (autorizadas) e saídas (marcadas) por item e período (RF10). Escopo Geres (A1), recálculo (A2), nova tentativa (E1) e resultado vazio sem média fictícia (E2). |
 | UC06 | Configurar limiares | Implementado | Entidade `Limiar`, `LimiarService`/`LimiaresPage`, só para o Gestor GRAMB. Valida a faixa permitida (E1), permite cancelar (A1) e restaurar 70% e 1,30 (A2). Auditoria com valor anterior e novo (RNF11) e reclassificação imediata. |
 | UC07 | Alertar especialidades críticas | Implementado | Entidade `Alerta`, `AlertaService`/`AlertasPage` e job do Temporizador após a carga (AD10). Crítica = vermelho ou Vazio Assistencial (RN04), um alerta por ciclo de carga (RF12), lido ao abrir (A1, P-C05). Sem alertas (A2), classificação indisponível (E1), nova tentativa (E2). Só dentro do sistema (AD12). |
-| UC08 | Exportar painel | Parcial | `ExportacaoService`, `IExportador`, `ExportacaoController`, `ExportacaoPage` e download prontos. Só agregados (RNF04); sem dados não gera arquivo (E1); erro de geração com nova tentativa (E2). **Falta instalar QuestPDF e ClosedXML e escrever os dois adaptadores** (a instalação de pacotes depende de autorização). |
-| UC09 | Importar dados do CMCE | Parcial | Carga diária simulada que agora importa o movimento mensal agregado (6 meses, 2 Geres) e grava indicadores por competência com score e diagnóstico (AD09). Faltam rejeição parcial, relatório de inconsistências, reprocessamento manual e janela formal. |
-| UC10 | Gerenciar usuários e perfis | Pendente | Fluxo previsto para uma próxima etapa. |
+| UC08 | Exportar painel | Implementado | `ExportacaoService` com `IExportador` e os adaptadores `ExportadorPdf` (QuestPDF) e `ExportadorPlanilha` (ClosedXML) (AD11). Saída com filtros, escopo e data da última carga, só com agregados (RF13, RNF04), em PDF (A1) ou planilha (A2). Sem dados, nenhum arquivo é gerado (E1); erro de geração permite nova tentativa (E2). |
+| UC09 | Importar dados do CMCE | Implementado | Carga diária a partir da hora configurada (P-C02, RF14). Valida estrutura (versão do lote) e registros (passo 3). Erro de estrutura rejeita a carga inteira; registros inválidos são isolados em `Inconsistencia` e o restante é aceito (A2, E2, P-C09). Registra início, fim, resultado, volume e causa (RF23). Com o CMCE fora, registra a falha e mantém a última carga válida (E1); a nova tentativa respeita um intervalo configurável. Reprocessamento manual pelo Administrador (A1) e reprocesso do Outbox (R02) na `IntegracaoPage` [validar V08]. |
+| UC10 | Gerenciar usuários e perfis | Implementado | `UsuarioService`/`UsuariosPage`: listar, cadastrar, editar, inativar com confirmação e reativar (A1). Vínculo validado pelo perfil; perfis estaduais sem vínculo (A2, P-C09) [validar V18]. Login duplicado ou dado inválido é recusado (E1). Senha inicial definida pelo Administrador (mínimo de 12 caracteres) [validar]. Auditoria com antes e depois (RNF11). Conta inativa ou alterada perde a sessão na próxima requisição [validar V15]. |
 | UC11 | Consultar oferta por Geres e unidade | Implementado | `OfertaTerritorialPage`: lista total e oferta por Geres (RF03) e por unidade, com soma das unidades = Geres (RF04). Gestor Geres vê só a sua região (A1); sem unidades no recorte (E1). |
 | UC12 | Consultar perdas primária e secundária | Implementado | `PerdasPage` com perdas por especialidade, Geres, unidade e período (RF18, RF19). Alterna a visão (A1) e avisa sobre unidades sem registro de atendimento (E2, RN11). |
 | UC13 | Consultar prazo e vagas livres | Implementado | `ProjecaoDaFilaPage`: vagas livres, crescimento mensal, meses para zerar e prazo realista (RF09, RF20). Mostra "oferta insuficiente" (A1) e "N/A" com denominador zero (E1). |
-| UC14 | Autenticar usuário | Implementado | Login, hash de senha, JWT em cookie HttpOnly e renovação por atividade. Conta inativa (E2) depende do UC10. |
-| UC15 | Elaborar agenda | Parcial | Agenda mensal gerada na carga e consultável. Falta elaboração manual. |
-| UC16 | Atualizar agenda | Pendente | Fluxo previsto para uma próxima etapa. |
-| UC17 | Registrar agenda na regulação | Parcial | Agenda simulada persistida pela carga. Falta conferência pela Central. |
-| UC18 | Registrar atualizações das agendas | Pendente | Fluxo previsto para uma próxima etapa. |
-| UC19 | Liberar cotas às Geres | Parcial | Cota regional fictícia na carga. Falta liberação por gestor. |
-| UC20 | Distribuir cotas aos municípios | Parcial | Cota municipal fictícia na carga. Falta distribuição por gestor da Geres. |
+| UC14 | Autenticar usuário | Implementado | Login, hash de senha, JWT em cookie HttpOnly e renovação por atividade. Conta inativa é negada com a mesma mensagem genérica (E2). |
+| UC15 | Elaborar agenda | Implementado | `ElaboracaoDeAgendaPage`: o Operador da UE informa as vagas por item, mês, data e horário (RF25). Duplicidade e data fora da competência são recusadas indicando a linha (E1). Copiar o mês anterior (A1), rascunho invisível à Central (A2), envio como "enviada" com autor, data e hora e aviso à Central (RF26). Falha mantém o rascunho (E2). As vagas ficam "propostas" até o UC17. |
+| UC16 | Atualizar agenda | Implementado | `AtualizacaoDeAgendaPage`: inclui, altera ou cancela vagas com motivo obrigatório (E1); registra motivo, autor, data e valores antes e depois em `AlteracaoAgenda` (RF27) [validar V05]. Lista os pacientes marcados afetados e pede confirmação; sem ela nada muda (A3). Em agenda aceita, a alteração fica pendente até o UC18 [validar V04]; em agenda só enviada, vale na hora. |
+| UC17 | Registrar agenda na regulação | Implementado | `ConferenciaDeAgendasPage`: a Central confere e aceita; as vagas viram disponíveis e a agenda é registrada no CMCE pelo Outbox, com "pendente de sincronização" se o CMCE estiver fora (E1, P-C01). Devolução com motivo (A1, RF28). Tudo numa transação (E2). Versão da agenda conferida. As agendas da carga chegam aceitas. |
+| UC18 | Registrar atualizações das agendas | Implementado | `AlteracoesDeAgendaPage`: alterações pendentes com motivo e pacientes afetados (acesso auditado). Aprovar atualiza as vagas (cancela, cria ou move) e sincroniza o CMCE (E1 pendente), marca os afetados para o UC34 e avisa a secretaria (RF29, RN12). Sem afetados, segue normal (A2). Devolução com motivo sem alterar vagas (A1). Agenda alterada desde a abertura pede nova conferência (E2). |
+| UC19 | Liberar cotas às Geres | Implementado | `LiberacaoDeCotasPage`: o Gestor GRAMB define a cota de cada Geres por item e competência, vendo oferta e saldo (RF30). A soma não pode exceder a oferta, e o excesso é mostrado (E1, RN07). A Geres não pode ficar abaixo do que já distribuiu. Período anterior como base (A1), rascunho sem alterar saldo oficial (A2), auditoria (RNF11). A carga ainda cria a cota inicial como dado do CMCE [validar V09]. |
+| UC20 | Distribuir cotas aos municípios | Implementado | `DistribuicaoDeCotasPage`: o Gestor Geres reparte a cota da sua Geres entre os municípios, vendo a demanda de cada um (RF31). A soma não pode exceder a cota da Geres (E1, RN07); município de outra Geres é recusado (E2); a cota não fica abaixo do que já foi usado. A1, A2 e auditoria. Municípios vêm de um catálogo fictício textual [validar V01]. |
 | UC21 | Consultar cotas | Implementado | Escopo por perfil na `EscopoPolicy` (AD06). Filtros de especialidade, competência e território (passo 4), DTO próprio, estado vazio (E1) e data da última sincronização com aviso (E2). |
-| UC22 | Remanejar vagas disponíveis | Pendente | Fluxo previsto para uma próxima etapa. |
-| UC23 | Realizar solicitação | Parcial | Criação, rascunho e confirmação de duplicidade com pacientes pré-cadastrados. Faltam busca por CNS/CPF e cadastro. |
-| UC24 | Ajustar solicitação | Parcial | Ajuste textual, reenvio pela origem e cancelamento com motivo. Faltam anexos e revisão de outros campos. |
-| UC25 | Avaliar solicitação | Implementado | Pendentes ordenadas por prioridade e tempo desde o envio (RF36), filtros por item e prioridade, histórico do paciente com acesso auditado (A1). Decisão já tomada por outro regulador informa e recarrega (E1). Anexos dependem do UC24 [validar V12]. |
-| UC26 | Autorizar solicitação | Implementado | Autorização, histórico e inclusão ordenada na fila. Lacunas: médico definir prioridade, observação (A1) e aviso à secretaria [validar V14]. |
-| UC27 | Rejeitar solicitação | Implementado | Rejeição com motivo e histórico. |
-| UC28 | Retornar solicitação | Implementado | Retorno com motivo e histórico. |
-| UC29 | Consultar fila de pacientes | Parcial | Fila por especialidade com ordem, prioridade, protocolo e autorização. Faltam filtros e paginação por volume. |
+| UC22 | Remanejar vagas disponíveis | Implementado | `RemanejamentoPage`: o Gestor GRAMB transfere saldo não usado entre Geres ou entre municípios (RF33). O total é preservado e a origem nunca fica negativa (RN07, E1); entre municípios de Geres diferentes, as cotas regionais acompanham. Justificativa obrigatória (E3), auditoria com antes e depois e aviso aos gestores das Geres envolvidas (passo 6). Concorrência por versão (E2). O Gestor Geres sugere por aviso ao Gestor GRAMB (A1, P-C12) [validar V19]. |
+| UC23 | Realizar solicitação | Implementado | Busca do paciente por CNS ou CPF fictício no município, com acesso registrado (passos 1–2, RNF14). Cadastro com dados mínimos quando não encontrado (A1); o domínio só aceita documento que não pode ser real [validar V13]. Rascunho (A2), campo obrigatório (E1), duplicidade com confirmação (E2) e transação (E3). |
+| UC24 | Ajustar solicitação | Implementado | Mostra o motivo do retorno; permite corrigir justificativa, dados clínicos e prioridade e incluir um complemento textual (passo 3) [validar V12]. Reenvio à avaliação (RN09); pendência não resolvida é recusada (E1); cancelamento com justificativa (A1). |
+| UC25 | Avaliar solicitação | Implementado | Pendentes ordenadas por prioridade e tempo desde o envio (RF36), filtros por item e prioridade, complemento visível e histórico do paciente com acesso auditado (A1). Decisão já tomada por outro regulador informa e recarrega (E1). |
+| UC26 | Autorizar solicitação | Implementado | O médico define a prioridade ao autorizar (passo 1) e pode deixar observação ao agendador (A1). Histórico, inclusão ordenada na fila (UC30) e aviso à secretaria (passo 4). Tudo numa transação (E1). |
+| UC27 | Rejeitar solicitação | Implementado | Rejeição com justificativa obrigatória (E1), histórico e aviso à secretaria (passo 4). |
+| UC28 | Retornar solicitação | Implementado | Retorno com motivo obrigatório (E1), histórico e aviso à secretaria para o UC24 (passo 4). |
+| UC29 | Consultar fila de pacientes | Implementado | Fila ordenada pela RN08 no escopo do perfil (RF16), com posição na fila do item e município, prioridade, protocolo e tempo de espera (RF40). Filtros por item, prioridade e município; paginação de até 200 por página (RNF15). O gestor vê só totais e tempo médio, sem dados pessoais (A1, D10). Fila vazia mostra o estado vazio (E1). O `FilaController` devolve DTO. |
 | UC30 | Atualizar fila de pacientes | Implementado | Atualização interna na autorização, marcação e desmarcação. |
 | UC31 | Realizar marcação | Implementado | Agendamento transacional, concorrência, justificativa de exceção, comprovante e outbox. O estado de sincronização com o CMCE (pendente, sincronizado ou falhou) aparece na marcação e no comprovante (E3, RNF07). Cota esgotada sugere remanejamento (E1); vagas recarregadas após conflito (E2). |
-| UC32 | Emitir comprovante | Implementado | Comprovante com paciente fictício, especialidade, unidade, data e horário, com reemissão, impressão e situação no CMCE. |
-| UC33 | Desmarcar agendamento | Parcial | Desmarcação pelo município, restauração transacional e outbox. Falta origem de alteração de agenda. |
-| UC34 | Realocar pacientes | Pendente | Fluxo previsto para uma próxima etapa. |
+| UC32 | Emitir comprovante | Implementado | Comprovante com paciente fictício, especialidade, unidade, endereço fictício, data, horário e orientações (RF44), com situação no CMCE. Reemissão com o mesmo código (A1) e impressão. Sem endereço, emite com aviso (E1). |
+| UC33 | Desmarcar agendamento | Implementado | Desmarcação pelo município com motivo: libera a vaga, restitui a cota, devolve à fila com a autorização original (RN10) e grava no Outbox (E2). Registra origem e motivo; a desmarcação pode vir de alteração de agenda pela Central (A1). Marcação já atendida é impedida (E1). |
+| UC34 | Realocar pacientes | Implementado | `RealocacaoPage`: a Central vê os afetados vindos do UC18 com até 5 vagas equivalentes (mesmo item; mesma unidade e horário mais próximo primeiro). Valida cota do município (RN07) e disponibilidade (E1, recarrega). Numa transação, encerra a marcação anterior, reabre a vaga antiga (RN10), cria a nova, ajusta as cotas e grava os dois eventos no Outbox (E2 pendente). Novo comprovante e aviso à secretaria. Sem vaga equivalente, devolve à fila (A1). Nunca há duas marcações ativas. |
 | UC35 | Registrar atendimento | Implementado | Marcações do dia da unidade com filtro por data (passo 1), registro individual ou em lote (A1, tudo ou nada), duplicidade impedida (E1) e formulário mantido em falha (E2). |
 | UC36 | Registrar não comparecimento | Implementado | Falta manual com motivo (A1). Falta automática após 48 h sem registro, feita pelo Temporizador com prazo do `ParametroService` (A2, RN11, P-C11). Correção pela unidade dentro do prazo configurável [validar RN06/V03]. Histórico e auditoria; realizada não aceita falta (E1). |
 
 ## Diferenças e itens de validação
 
-- A arquitetura anuncia 36 diagramas de sequência. Nas páginas 43–47 do PDF, S21–S36 aparecem como marcadores textuais de imagem acompanhados de legenda. Os objetos gráficos associados são placeholders. Os fluxos dessa faixa foram consultados no Documento Mestre.
+- A arquitetura anuncia 36 diagramas de sequência. Nas páginas 43–47 do PDF, S21–S36 são placeholders. Eles foram desenhados em PlantUML a partir do código (`docs/diagramas/sequencia/`) e ainda precisam entrar no PDF da Arquitetura.
 - A arquitetura descreve páginas por fronteira. Esta versão agrupa filtro e resumo no Painel (`FiltrosDoPainelPage` virou um componente de filtros comum às páginas do painel) e avaliação e decisão em Avaliações. UC09 e UC30 executam internamente. O UC32 possui tela para consulta e reemissão do comprovante.
 - A persistência concentra o contrato de repositório em uma interface comum e mapeia os perfis em enum. A arquitetura prevê interfaces por entidade e entidades de referência para Geres, município, unidade e perfil. O protótipo usa referências territoriais textuais, agora com uma segunda Geres e unidade fictícias para o histórico do simulador [validar V01].
 - **Indicadores (AD09).** São gravados por item, unidade, Geres e competência.
@@ -63,10 +67,18 @@ Atualização de 05/12/2026 (meta da entrega final, ver `docs/PLANO_IMPLEMENTACA
 - **Comprovante e exportação.** O comprovante usa a impressão do navegador. A exportação agregada do painel depende da instalação de QuestPDF e ClosedXML.
 - **RNF ainda sem validação.** Metas de desempenho, disponibilidade, backup e recuperação, escala de fila, políticas de TLS da implantação e segurança para dados reais exigem validação adicional.
 
+- **Simulação do CMCE.** O CMCE simulado aceita `Cmce:FalharCarga=true` para demonstrar o UC09 E1 e `Cmce:RegistrosInvalidos=true` para demonstrar o relatório de inconsistências (A2).
+
+- **Agendas e realocação.**
+  - Agendas novas nascem em rascunho e as vagas ficam "propostas" até o aceite da Central (UC17). Só vagas disponíveis de agendas aceitas contam como oferta (indicadores e RN07).
+  - Uma vaga cancelada ou movida com paciente marca a marcação como "aguardando realocação" (UC34).
+  - A realocação usa `IRepositorio.Transacao` para gravar em dois passos de forma atômica.
+  - O Outbox passou a referenciar `AlvoId` (marcação ou agenda).
+- **Avisos.** Ficam só dentro do sistema, para o perfil e o território (`Notificacao`, página Avisos) [validar V07].
+- **Documentos fictícios.** O CNS fictício começa com 000 e o CPF fictício tem dígito verificador inválido [validar V13].
+
 ## Continuidade
 
-1. Instalar QuestPDF e ClosedXML e concluir os adaptadores do UC08.
-2. Executar `node tests/fluxo.mjs` com a API rodando e banco descartável.
-3. Meta estendida: UC29, UC10, UC09 (inconsistências e reprocesso manual), UC19 e UC20.
-4. Entregar gestão de agendas e cotas com testes de transferência regional, limites hierárquicos e realocação.
-5. Desenhar S21–S36 em PlantUML e atualizar a rastreabilidade conforme os fluxos evoluírem.
+1. Executar `node tests/fluxo.mjs` com a API rodando e banco descartável.
+2. Renderizar S21–S36 com PlantUML e reexportar a Arquitetura v1.1 com as figuras e a rastreabilidade de `docs/CONFORMIDADE.md` (V26).
+3. Validar com o grupo as decisões marcadas com [validar].

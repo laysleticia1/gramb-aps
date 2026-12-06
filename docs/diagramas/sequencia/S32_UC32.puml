@@ -1,0 +1,39 @@
+' Figura S32 – Sequência de projeto do UC32 Emitir comprovante. Classes: ComprovantePage → ComprovanteController → ComprovanteService; entidades: Agendamento, Vaga, UnidadeExecutante, Paciente.
+@startuml S32_UC32
+title S32 – UC32 Emitir comprovante (incluído por UC31)
+autonumber
+actor "Operador da SMS" as Sms
+boundary "ComprovantePage\n«React Page»" as Page
+control "ComprovanteController\n«RestController»" as Ctrl
+control "ComprovanteService\n«Service»" as Svc
+control "ParametroService\n«Service»" as Param
+control "AuditoriaService\n«Service»" as Aud
+database "AgendamentoRepository" as Agendamentos
+database "VagaRepository" as Vagas
+database "PacienteRepository" as Pacientes
+database "OutboxSyncRepository" as Outbox
+
+Sms -> Page : abre o comprovante da marcação
+Page -> Ctrl : GET /api/comprovantes?id=
+Ctrl -> Svc : Listar(sessao, id)
+Svc -> Agendamentos : marcação do município (passo 1)
+Svc -> Vagas : data e horário; agenda → unidade e item
+Svc -> Pacientes : nome do paciente
+Svc -> Outbox : última situação de sincronização
+Svc -> Param : orientações do comprovante (AD08)
+Svc -> Svc : endereço da unidade (catálogo fictício) (passo 2)
+Svc -> Aud : Registrar("Consultar marcação") (RNF14)
+Ctrl --> Page : ComprovanteDto
+alt E1 (passo 2): dado da unidade incompleto
+  Page -> Sms : emite com aviso para confirmar o local
+end
+Sms -> Page : imprime ou envia (passo 3)
+opt A1 (passo 3): reemissão da segunda via
+  Page -> Ctrl : GET /api/comprovantes?id= (mesmo código)
+end
+
+legend right
+  Divergências [validar]
+  • UnidadeExecutante é textual (V01); o endereço vem de um catálogo fictício (V24).
+endlegend
+@enduml
