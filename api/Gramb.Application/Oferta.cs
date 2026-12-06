@@ -62,7 +62,7 @@ public sealed class CotaService(IRepositorio repo, EscopoPolicy escopo, PainelSe
         else
         {
             var destino = municipais.FirstOrDefault(x => x.Municipio == cmd.Destino) ?? Nova(cmd.ItemId, cmd.Competencia, geresDestino, cmd.Destino);
-            if (origemMunicipal.Geres != geresDestino)
+            if (origemMunicipal!.Geres != geresDestino)
             {
                 var regionalOrigem = regionais.Single(x => x.Geres == origemMunicipal.Geres);
                 var regionalDestino = regionais.FirstOrDefault(x => x.Geres == geresDestino) ?? Nova(cmd.ItemId, cmd.Competencia, geresDestino, null);
