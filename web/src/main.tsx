@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './api/http'
 import { Aviso, type Sessao } from './components/dados'
 import { AgendasPage, ConsultaDeCotasPage, DistribuicaoDeCotasPage, LiberacaoDeCotasPage, RemanejamentoPage } from './pages/Oferta'
@@ -55,6 +55,24 @@ const nomes: Record<string, string> = {
   MedicoRegulador: 'Médico regulador', GestorGramb: 'Gestor GRAMB', GestorGeres: 'Gestor Geres', Administrador: 'Administrador',
 }
 
+const modulos = [
+  { nome: 'Monitoramento', caminhos: ['/painel', '/alertas', '/limiares'] },
+  { nome: 'Oferta ambulatorial', caminhos: ['/agendas', '/cotas'] },
+  { nome: 'Regulação', caminhos: ['/solicitacoes', '/ajustes', '/avaliacoes', '/fila'] },
+  { nome: 'Agendamento e atendimento', caminhos: ['/marcacao', '/comprovantes', '/desmarcacao', '/realocacao', '/atendimento'] },
+  { nome: 'Comunicações', caminhos: ['/avisos'] },
+  { nome: 'Administração', caminhos: ['/usuarios', '/integracao'] },
+]
+
+function pertenceAoModulo(caminho: string, modulo: (typeof modulos)[number]) {
+  return modulo.caminhos.some(prefixo => caminho === prefixo || caminho.startsWith(prefixo + '/'))
+}
+
+function Marca() {
+  return <div className="identidade"><span className="simbolo-gramb" aria-hidden="true"><i /><i /><i /></span>
+    <span className="marca">GRAMB</span></div>
+}
+
 function LoginPage({ entrar }: { entrar: (s: Sessao) => void }) {
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -65,17 +83,36 @@ function LoginPage({ entrar }: { entrar: (s: Sessao) => void }) {
     catch (e) { setErro((e as Error).message) }
     finally { setEnviando(false) }
   }
-  return <main className="login"><section><p className="marca">GRAMB</p><h1>Gestão Ambulatorial</h1>
-    <p className="subtitulo">Acesse o ambiente acadêmico de demonstração.</p><Aviso erro={erro} />
-    <form onSubmit={autenticar}>
-      <label>Usuário<input name="login" required autoComplete="username" /></label>
-      <label>Senha<input name="senha" type="password" required autoComplete="current-password" /></label>
-      <button disabled={enviando}>Entrar</button>
-    </form></section></main>
+  return <main className="login">
+    <div className="login-identidade">
+      <Marca />
+      <div className="login-apresentacao">
+        <p className="sobretitulo">Gestão pública de saúde</p>
+        <h1>Sistema de Regulação e Gestão da Oferta Ambulatorial</h1>
+        <p>Acompanhe a oferta de vagas e o percurso das solicitações, da regulação ao atendimento.</p>
+      </div>
+      <footer>Protótipo acadêmico <span aria-hidden="true">·</span> POLI/UPE</footer>
+    </div>
+    <div className="login-acesso">
+      <div className="login-formulario">
+        <p className="sobretitulo">Ambiente de demonstração</p>
+        <h2>Acesso ao sistema</h2>
+        <p className="subtitulo">Entre com o usuário e a senha do seu perfil.</p>
+        <Aviso erro={erro} />
+        <form onSubmit={autenticar}>
+          <label>Usuário<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
+          <label>Senha<input name="senha" type="password" required autoComplete="current-password" /></label>
+          <button disabled={enviando}>{enviando ? 'Entrando…' : 'Entrar'}</button>
+        </form>
+      </div>
+    </div>
+  </main>
 }
 
 function App() {
+  const { pathname } = useLocation()
   const [sessao, setSessao] = useState<Sessao | null>()
+  const [menuAberto, setMenuAberto] = useState(false)
   const [erro, setErro] = useState('')
   const [chave, setChave] = useState(0)
   useEffect(() => {
@@ -96,15 +133,35 @@ function App() {
     try { await api('/autenticacao/sair', {}); setSessao(null); setErro('') }
     catch (e) { setErro((e as Error).message) }
   }
+  const moduloAtual = modulos.find(m => pertenceAoModulo(pathname, m))
+  const paginaAtual = permitidas.find(r => r.caminho === pathname)
   return <div className="layout">
-    <aside><div className="identidade"><span className="marca">GRAMB</span><span>Gestão Ambulatorial</span></div>
-      <nav aria-label="Módulos">{permitidas.map(r => <NavLink key={r.caminho} to={r.caminho} end>{r.nome}</NavLink>)}</nav>
-      <div className="perfil"><strong>{nomes[sessao.perfil]}</strong><small>{sessao.territorio ?? sessao.login}</small>
-        <button className="secundario" onClick={sair}>Sair</button></div>
+    <a className="pular" href="#conteudo">Ir para o conteúdo</a>
+    <aside className={menuAberto ? 'menu-aberto' : undefined}>
+      <div className="cabecalho-menu"><Marca />
+        <button className="alternar-menu" type="button" aria-expanded={menuAberto} aria-controls="modulos"
+          onClick={() => setMenuAberto(aberto => !aberto)}>{menuAberto ? 'Fechar menu' : 'Menu'}</button>
+      </div>
+      <nav id="modulos" aria-label="Módulos">{modulos.map(modulo => {
+        const paginas = permitidas.filter(r => pertenceAoModulo(r.caminho, modulo))
+        return paginas.length > 0 && <div className="grupo-menu" key={modulo.nome}>
+          <h2>{modulo.nome}</h2>
+          {paginas.map(r => <NavLink key={r.caminho} to={r.caminho} end onClick={() => setMenuAberto(false)}>{r.nome}</NavLink>)}
+        </div>
+      })}</nav>
     </aside>
-    <main><header className="contexto">Ambiente de demonstração</header><Aviso erro={erro} />
-      <Routes>{permitidas.map(r => <Route key={r.caminho} path={r.caminho} element={<r.pagina />} />)}
+    <main id="conteudo" tabIndex={-1}>
+      <header className="contexto">
+        <div className="trilha"><span>{moduloAtual?.nome}</span>{paginaAtual && <><span aria-hidden="true">/</span><strong>{paginaAtual.nome}</strong></>}</div>
+        <div className="perfil"><div><strong>{nomes[sessao.perfil]}</strong><small>{sessao.territorio ?? sessao.login}</small></div>
+          <button className="secundario" onClick={sair}>Sair</button></div>
+      </header>
+      <div className="conteudo-pagina"><Aviso erro={erro} />
+      <Routes>{permitidas.map(r => <Route key={r.caminho} path={r.caminho} element={r.caminho === '/painel'
+        ? <PainelPage detalhes={gestores.includes(sessao.perfil)} alertas={['GestorGramb', 'GestorGeres'].includes(sessao.perfil)} />
+        : <r.pagina />} />)}
         <Route path="*" element={<Navigate to={permitidas[0]?.caminho ?? '/painel'} replace />} /></Routes>
+      </div>
     </main>
   </div>
 }

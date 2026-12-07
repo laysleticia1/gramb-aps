@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarCompetencia, formatarData, nomeSync, useDados, type Catalogo } from '../components/dados'
+import { Aviso, Situacao, Tabela, formatarCompetencia, formatarData, nomeSync, useDados, type Catalogo } from '../components/dados'
 
 type Horario = { vagaId: string; horario: string; situacao: 'Disponivel' | 'Proposta' | 'Cancelada'; ocupada: boolean; paciente: string | null }
 type Agenda = { id: string; itemId: string; item: string; competencia: string; unidade: string; geres: string; status: string;
@@ -67,7 +67,7 @@ export function ElaboracaoDeAgendaPage() {
       <label>Especialidade<select value={item} onChange={e => setItem(e.target.value)}><option value="">Selecione</option>
         {catalogo?.itens.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
       <label>Competência<input type="month" value={mes} onChange={e => setMes(e.target.value)} /></label></div>
-      {atual?.agenda && <p>Situação: <strong>{nomesStatus[atual.agenda.status]}</strong>
+      {atual?.agenda && <p>Situação: <Situacao valor={atual.agenda.status} rotulo={nomesStatus[atual.agenda.status]} />
         {atual.agenda.motivo && <> · motivo da devolução: {atual.agenda.motivo}</>}</p>}
       {atual && !editavel && <p className="aviso">Esta agenda já foi enviada. Para mudar vagas, use <Link to="/agendas/atualizacao">Atualizar agenda</Link>.</p>}
       {atual && editavel && <>

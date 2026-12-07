@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api/http'
-import { Aviso, Tabela, useDados } from '../components/dados'
+import { Aviso, Situacao, Tabela, useDados } from '../components/dados'
 
 type Usuario = { id: string; login: string; nome: string; perfil: string; territorio: string | null; ativo: boolean }
 type Opcoes = { perfis: string[]; estaduais: string[]; geres: string[]; municipios: string[]; unidades: string[] }
@@ -70,7 +70,7 @@ export function UsuariosPage() {
       <button onClick={() => abrir(null)}>Cadastrar usuário</button></div>
       {!falha && <Tabela colunas={['Login', 'Nome', 'Perfil', 'Vínculo', 'Situação', 'Ações']}
         linhas={dados?.map(u => [u.login, u.nome, nomesPerfil[u.perfil] ?? u.perfil, u.territorio ?? 'Estadual',
-          u.ativo ? 'Ativo' : 'Inativo',
+          <Situacao valor={u.ativo ? 'Ativo' : 'Inativo'} />,
           <div className="acoes"><button className="secundario" onClick={() => abrir(u)}>Editar</button>
             <button className="secundario" disabled={enviando} onClick={() => alterarSituacao(u)}>{u.ativo ? 'Inativar' : 'Reativar'}</button></div>])} />}
     </section>

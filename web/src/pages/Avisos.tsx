@@ -1,5 +1,5 @@
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarData, useDados } from '../components/dados'
+import { Aviso, Situacao, Tabela, formatarData, useDados } from '../components/dados'
 
 type Notificacao = { id: string; titulo: string; mensagem: string; criadaEm: string; lidaEm: string | null }
 
@@ -16,6 +16,6 @@ export function AvisosPage() {
     <section>{dados && dados.length === 0 ? <p className="vazio">Nenhum aviso.</p> :
       <Tabela colunas={['Recebido em', 'Assunto', 'Mensagem', 'Situação']}
         linhas={dados?.map(x => [formatarData(x.criadaEm), <strong>{x.titulo}</strong>, x.mensagem,
-          x.lidaEm ? 'Lido' : <button className="secundario" onClick={() => void ler(x.id)}>Marcar como lido</button>])} />}
+          x.lidaEm ? <Situacao valor="Lido" /> : <button className="secundario" onClick={() => void ler(x.id)}>Marcar como lido</button>])} />}
     </section></>
 }

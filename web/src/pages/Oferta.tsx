@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, consulta } from '../api/http'
-import { Aviso, Tabela, formatarCompetencia, formatarData, useDados, type Catalogo, type Vaga } from '../components/dados'
+import { Aviso, Situacao, Tabela, formatarCompetencia, formatarData, useDados, type Catalogo, type Vaga } from '../components/dados'
 
 export function AgendasPage() {
   const [livres, setLivres] = useState(false)
@@ -8,7 +8,7 @@ export function AgendasPage() {
   return <><h1>Agendas</h1><section>
     <label className="check"><input type="checkbox" checked={livres} onChange={e => setLivres(e.target.checked)} />Somente vagas livres</label>
     <Aviso erro={erro} />{!erro && <Tabela colunas={['Especialidade', 'Unidade', 'Horário', 'Situação']}
-      linhas={dados?.map(x => [x.item, x.unidade, formatarData(x.horario), x.ocupada ? 'Ocupada' : 'Livre'])} />}
+      linhas={dados?.map(x => [x.item, x.unidade, formatarData(x.horario), <Situacao valor={x.ocupada ? 'Ocupada' : 'Disponivel'} rotulo={x.ocupada ? 'Ocupada' : 'Livre'} />])} />}
   </section></>
 }
 

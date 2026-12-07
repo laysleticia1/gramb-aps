@@ -6,13 +6,24 @@ export const formatarData = (valor: string) => new Intl.DateTimeFormat('pt-BR', 
 }).format(new Date(valor))
 
 export const nomeEstado = (estado: string) => ({
-  AguardandoAvaliacao: 'Aguardando avaliação', Ativa: 'Confirmada', Desmarcada: 'Desmarcada',
+  AguardandoAvaliacao: 'Aguardando avaliação', Ativa: 'Confirmada', Inativa: 'Inativa', Desmarcada: 'Desmarcada',
   Faltou: 'Faltou', Realizada: 'Realizada',
 } as Record<string, string>)[estado] ?? estado
 
 export const nomeSync = (situacao?: string | null) => ({
   Pendente: 'Pendente de sincronização', Enviado: 'Sincronizado com o CMCE', Falhou: 'Falha na sincronização',
 } as Record<string, string>)[situacao ?? ''] ?? '—'
+
+const tonsSituacao: Record<string, string> = {
+  Aceita: 'verde', Ativa: 'verde', Ativo: 'verde', Autorizada: 'verde', Enviado: 'verde', Realizada: 'verde', Disponivel: 'verde',
+  AguardandoAvaliacao: 'amarelo', Enviada: 'amarelo', Pendente: 'amarelo', Retornada: 'amarelo', Devolvida: 'amarelo',
+  Falhou: 'vermelho', Faltou: 'vermelho', Rejeitada: 'vermelho',
+}
+
+export function Situacao({ valor, rotulo }: { valor?: string | null; rotulo?: string }) {
+  if (!valor) return <span className="vazio">—</span>
+  return <span className={'faixa faixa-' + (tonsSituacao[valor] ?? 'neutra')}>{rotulo ?? nomeEstado(valor)}</span>
+}
 
 /** RN01: valor ausente é "não aplicável" (divisão por zero), nunca zero. */
 export const percentual = (valor?: number | null) =>
@@ -46,12 +57,17 @@ export function Aviso({ erro, sucesso }: { erro?: string; sucesso?: string }) {
   return null
 }
 
-export function Tabela({ colunas, linhas }: { colunas: string[]; linhas?: ReactNode[][] }) {
-  if (!linhas) return <p role="status">Carregando…</p>
+export function Tabela({ colunas, linhas, larga = false }: { colunas: string[]; linhas?: ReactNode[][]; larga?: boolean }) {
+  if (!linhas) return <p className="carregando" role="status">Carregando…</p>
   if (!linhas.length) return <p className="vazio">Nenhum registro encontrado.</p>
-  return <div className="tabela"><table><thead><tr>{colunas.map(c => <th scope="col" key={c}>{c}</th>)}</tr></thead>
-    <tbody>{linhas.map((linha, i) => <tr key={i}>{linha.map((celula, j) => <td key={j}>{celula}</td>)}</tr>)}</tbody>
-  </table></div>
+  return <>{larga && <p className="dica-tabela">Se necessário, role a tabela para ver todas as colunas.</p>}
+    <div className={larga ? 'tabela tabela-larga' : 'tabela'} role="region" aria-label="Tabela de resultados" tabIndex={0}>
+      <table><thead><tr>{colunas.map(c => <th scope="col" key={c}>{c}</th>)}</tr></thead>
+        <tbody>{linhas.map((linha, i) => <tr key={i}>{linha.map((celula, j) =>
+          <td key={j}>{typeof celula === 'number' ? decimal(celula) : celula}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  </>
 }
 
 export type Item = { id: string; nome: string }

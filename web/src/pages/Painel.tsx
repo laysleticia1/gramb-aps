@@ -25,9 +25,33 @@ function Faixa({ faixa }: { faixa: string | null }) {
   return faixa ? <span className={'faixa faixa-' + faixa.toLowerCase()}>{nomesFaixa[faixa]}</span> : <span className="vazio">Indisponível</span>
 }
 
-function Barra({ valor, maximo }: { valor: number; maximo: number }) {
+function Barra({ valor, maximo, serie = 'oferta' }: { valor: number; maximo: number; serie?: 'oferta' | 'demanda' | 'fila' }) {
   const largura = maximo > 0 ? Math.round(valor / maximo * 100) : 0
-  return <span className="barra-valor" aria-hidden="true"><span style={{ width: largura + '%' }} /></span>
+  return <span className={'barra-valor serie-' + serie} aria-hidden="true"><span style={{ width: largura + '%' }} /></span>
+}
+
+const series = [{ chave: 'oferta', nome: 'Oferta' }, { chave: 'demanda', nome: 'Demanda' }, { chave: 'fila', nome: 'Fila' }] as const
+
+function Comparativo({ indicadores }: { indicadores: Indicador[] }) {
+  const totais = new Map<string, Pick<Indicador, 'item' | 'oferta' | 'demanda' | 'fila'>>()
+  for (const indicador of indicadores) {
+    const linha = totais.get(indicador.itemId) ?? { item: indicador.item, oferta: 0, demanda: 0, fila: 0 }
+    for (const serie of series) linha[serie.chave] += indicador[serie.chave]
+    totais.set(indicador.itemId, linha)
+  }
+  const linhas = [...totais.values()]
+  const maximo = Math.max(1, ...linhas.flatMap(linha => series.map(serie => linha[serie.chave])))
+  return <section className="comparativo" aria-labelledby="titulo-comparativo">
+    <div className="barra"><h2 id="titulo-comparativo">Oferta, demanda e fila por especialidade</h2>
+      <ul className="legenda">{series.map(serie => <li key={serie.chave} className={'serie-' + serie.chave}>{serie.nome}</li>)}</ul></div>
+    <ul className="comparativo-linhas">{linhas.map(linha => <li key={linha.item}>
+      <strong>{linha.item}</strong>
+      <div className="comparativo-barras">{series.map(serie => <div key={serie.chave}>
+        <Barra valor={linha[serie.chave]} maximo={maximo} serie={serie.chave} />
+        <span><span className="so-leitor">{serie.nome}: </span>{decimal(linha[serie.chave], 0)}</span>
+      </div>)}</div>
+    </li>)}</ul>
+  </section>
 }
 
 /** RF15 e RN05: data da última carga em toda tela de indicador, com aviso de desatualização. */
@@ -62,10 +86,10 @@ function Filtros({ campos, acoes }: { campos: Campo[]; acoes?: ReactNode }) {
   const meses = (opcoes?.competencias ?? []).map(c => [c, formatarCompetencia(c)] as [string, string])
   return <div className="filtros" role="search">
     <Aviso erro={erro} />
-    {campos.includes('item') && select('item', 'Especialidade', (opcoes?.itens ?? []).map(i => [i.id, i.nome]), 'Todas')}
+    {campos.includes('competencia') && select('competencia', 'Competência', meses, 'Mais recente')}
     {campos.includes('geres') && select('geres', 'Geres', (opcoes?.geres ?? []).map(g => [g, g]), 'Todas')}
     {campos.includes('unidade') && select('unidade', 'Unidade', (opcoes?.unidades ?? []).map(u => [u, u]), 'Todas')}
-    {campos.includes('competencia') && select('competencia', 'Competência', meses, 'Mais recente')}
+    {campos.includes('item') && select('item', 'Especialidade', (opcoes?.itens ?? []).map(i => [i.id, i.nome]), 'Todas')}
     {campos.includes('periodo') && <>{select('de', 'De', meses, 'Início padrão')}{select('ate', 'Até', meses, 'Mês atual')}</>}
     <button type="button" className="secundario" onClick={limpar}>Limpar filtros</button>
     {acoes}
@@ -79,34 +103,44 @@ function Falha({ erro, tentar }: { erro: string; tentar: () => void }) {
 
 // ---------- UC01 Visualizar painel geral + UC02 Filtrar painel ----------
 
-export function PainelPage() {
+export function PainelPage({ detalhes = false, alertas = false }: { detalhes?: boolean; alertas?: boolean }) {
   const { texto } = useFiltro()
   const { dados, erro, recarregar } = useDados<Painel>('/painel' + texto)
   const total = dados?.total
-  const cards: [string, ReactNode][] = [
-    ['Lista total', total?.listaTotal], ['Oferta', total?.oferta], ['Ocupação', percentual(total?.taxaOcupacao)],
-    ['Demanda mensal', total?.demanda], ['Fila', total?.fila], ['Vagas livres', total?.vagasLivres],
+  const cards = total && [
+    ['Oferta', decimal(total.oferta, 0)], ['Demanda mensal', decimal(total.demanda, 0)], ['Fila agregada', decimal(total.fila, 0)],
+    ['Ocupação', percentual(total.taxaOcupacao)], ['Vagas livres', decimal(total.vagasLivres, 0)], ['Lista total', decimal(total.listaTotal, 0)],
   ]
+  const criticos = dados?.indicadores.filter(x => x.critico).length ?? 0
   return <>
-    <h1>Painel de gestão da oferta</h1>
-    <p className="subtitulo">Oferta, ocupação, demanda, fila e risco por especialidade{dados?.competencia ? ' · ' +
-      formatarCompetencia(dados.competencia) : ''}.</p>
+    <div className="cabecalho-painel"><div><h1>Painel de gestão da oferta</h1>
+      <p className="subtitulo">Indicadores assistenciais{dados?.competencia ? ' · ' + formatarCompetencia(dados.competencia) : ''}</p></div>
+      {detalhes && <Link className="link-botao" to={'/painel/exportacao' + texto}>Exportar painel</Link>}
+    </div>
     <Falha erro={erro} tentar={recarregar} />
     <Carga ultima={dados?.ultimaCarga} desatualizado={dados?.desatualizado} />
-    <Filtros campos={['item', 'geres', 'unidade', 'competencia']} />
-    {total && <div className="cards">{cards.map(([nome, valor]) => <article key={nome}><span>{nome}</span><strong>{valor ?? '—'}</strong></article>)}</div>}
+    <Filtros campos={['competencia', 'geres', 'unidade', 'item']} />
+    {cards && <div className="cards indicadores">{cards.map(([nome, valor]) => <article key={nome}><span>{nome}</span><strong>{valor}</strong></article>)}</div>}
+    {total && <p className="subtitulo">A fila agregada reúne, conforme o recorte, dados do CMCE simulado e da operação local.
+      A tela Fila de pacientes consulta as solicitações locais que aguardam marcação.</p>}
+    {criticos > 0 && <div className="aviso atencao"><strong>{criticos} {criticos === 1 ? 'indicador crítico' : 'indicadores críticos'} no recorte</strong>
+      {alertas && <Link to="/alertas">Consultar alertas</Link>}</div>}
+    {!!dados?.indicadores.length && <Comparativo indicadores={dados.indicadores} />}
     <section>
       <div className="barra"><div><h2>Indicadores por especialidade</h2>
-        <p className="subtitulo">Cobertura = oferta ÷ demanda; pressão (score) = fila ÷ demanda (RN01, RN02).</p></div>
-        <Link to={'/painel/risco' + texto}>Score e diagnóstico</Link>
-        <Link to={'/painel/exportacao' + texto}>Exportar</Link>
+        <p className="subtitulo">Cobertura = oferta ÷ demanda. Score = fila ÷ demanda.</p></div>
+        {detalhes && <Link className="link-botao" to={'/painel/risco' + texto}>Score e diagnóstico</Link>}
       </div>
-      {!erro && <Tabela colunas={['Especialidade', 'Geres', 'Unidade', 'Lista total', 'Oferta', 'Ocupação', 'Demanda', 'Fila',
-        'Cobertura', 'Pressão', 'Faixa', 'Histórico']}
-        linhas={dados?.indicadores.map(x => [x.item, x.geres, x.unidade, x.listaTotal, x.oferta, percentual(x.taxaOcupacao),
-          x.demanda, x.fila, decimal(x.cobertura), decimal(x.pressaoFila),
-          <>{<Faixa faixa={x.faixa} />}{x.critico && <> <Link to="/alertas" className="faixa faixa-vermelho">crítica</Link></>}</>,
-          <Link to={'/painel/detalhe' + consulta({ item: x.itemId, geres: x.geres, unidade: x.unidade })}>Detalhar</Link>])} />}
+      {!erro && <Tabela colunas={['Especialidade e unidade', 'Oferta e ocupação', 'Demanda e fila', 'Cobertura e score', 'Classificação']}
+        linhas={dados?.indicadores.map(x => [
+          <div className="celula-detalhe"><strong>{x.item}</strong><small>{x.unidade} · {x.geres}</small>
+            {detalhes && <Link to={'/painel/detalhe' + consulta({ item: x.itemId, geres: x.geres, unidade: x.unidade })}>Ver histórico</Link>}</div>,
+          <div className="celula-detalhe">{decimal(x.oferta, 0)}<small>Ocupação {percentual(x.taxaOcupacao)}</small></div>,
+          <div className="celula-detalhe">{decimal(x.demanda, 0)}<small>Fila {decimal(x.fila, 0)} · Lista total {decimal(x.listaTotal, 0)}</small></div>,
+          <div className="celula-detalhe">{decimal(x.cobertura)}<small>Score {decimal(x.score)}</small></div>,
+          <div className="celula-detalhe"><span><Faixa faixa={x.faixa} />{x.critico && <> <span className="faixa faixa-vermelho">Crítico</span></>}</span>
+            <small>{x.diagnostico ? nomesDiagnostico[x.diagnostico] : 'Diagnóstico indisponível'}</small></div>,
+        ])} />}
     </section>
   </>
 }
@@ -129,7 +163,7 @@ export function DetalhamentoPage() {
     {meses && meses.length > 0 && <section><h2>{meses[0].item}</h2>
       <Tabela colunas={['Competência', 'Oferta', 'Fila', 'Ocupação', 'Perda primária', 'Perda secundária', 'Demanda']}
         linhas={meses.map(x => [formatarCompetencia(x.competencia),
-          <>{x.oferta} <Barra valor={x.oferta} maximo={maior} /></>, <>{x.fila} <Barra valor={x.fila} maximo={maior} /></>,
+          <>{decimal(x.oferta, 0)} <Barra valor={x.oferta} maximo={maior} /></>, <>{decimal(x.fila, 0)} <Barra valor={x.fila} maximo={maior} serie="fila" /></>,
           percentual(x.taxaOcupacao), percentual(x.perdaPrimaria), percentual(x.perdaSecundaria), x.demanda])} />
       <p><Link to="/painel">Voltar ao painel</Link></p></section>}
   </>
@@ -307,11 +341,11 @@ export function OfertaTerritorialPage() {
     <Falha erro={erro} tentar={recarregar} />
     <Carga ultima={dados?.ultimaCarga} />
     <Filtros campos={['item', 'competencia']} />
-    {dados && <div className="cards"><article><span>Lista total</span><strong>{dados.listaTotal}</strong></article>
-      <article><span>Oferta</span><strong>{dados.oferta}</strong></article></div>}
+    {dados && <div className="cards"><article><span>Lista total</span><strong>{decimal(dados.listaTotal, 0)}</strong></article>
+      <article><span>Oferta</span><strong>{decimal(dados.oferta, 0)}</strong></article></div>}
     {dados && dados.regioes.length === 0 && <p className="vazio">Sem unidades no recorte.</p>}
     {dados?.regioes.map(r => <section key={r.geres}><h2>{r.geres}</h2>
-      <p className="subtitulo">Lista total {r.listaTotal} · oferta {r.oferta} · ocupação {r.ocupacao}</p>
+      <p className="subtitulo">Lista total {decimal(r.listaTotal, 0)} · oferta {decimal(r.oferta, 0)} · ocupação {decimal(r.ocupacao, 0)}</p>
       <Tabela colunas={['Unidade executante', 'Lista total', 'Oferta', 'Ocupação', 'Detalhe']}
         linhas={r.unidades.map(u => [u.unidade, u.listaTotal, u.oferta, u.ocupacao,
           <Link to={'/painel' + consulta({ geres: r.geres, unidade: u.unidade })}>Ver no painel</Link>])} /></section>)}
@@ -359,7 +393,7 @@ export function ProjecaoDaFilaPage() {
     <Falha erro={erro} tentar={recarregar} />
     <Carga ultima={dados?.ultimaCarga} desatualizado={dados?.desatualizado} />
     <Filtros campos={['item', 'geres', 'unidade', 'competencia']} />
-    <section>{!erro && <Tabela colunas={['Especialidade', 'Unidade', 'Fila', 'Demanda', 'Oferta', 'Vagas livres',
+    <section>{!erro && <Tabela larga colunas={['Especialidade', 'Unidade', 'Fila', 'Demanda', 'Oferta', 'Vagas livres',
       'Crescimento mensal', 'Meses para zerar', 'Prazo realista']}
       linhas={dados?.indicadores.map(x => [x.item, x.unidade, x.fila, x.demanda, x.oferta, x.vagasLivres, x.crescimentoMensal,
         decimal(x.mesesParaZerar, 1),

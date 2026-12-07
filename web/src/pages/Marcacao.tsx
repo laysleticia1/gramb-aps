@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarData, nomeEstado, nomeSync, useDados, type Comprovante, type Entrada, type Fila, type Solicitacao, type Vaga } from '../components/dados'
+import { Aviso, Situacao, Tabela, formatarData, nomeSync, useDados, type Comprovante, type Entrada, type Fila, type Solicitacao, type Vaga } from '../components/dados'
 
 export function MarcacaoPage() {
   const { dados: dadosFila, erro: erroFila, recarregar: atualizarFila } = useDados<Fila>('/fila?tamanho=200')
@@ -27,7 +27,7 @@ export function MarcacaoPage() {
 
   return <><h1>Marcação</h1><section><h2>Reservar vaga</h2>
     <Aviso erro={erro || erroFila || erroVagas} sucesso={comprovante ? 'Marcação confirmada.' : ''} />
-    {comprovante && <p>Situação no CMCE: <strong>{nomeSync(comprovante.sincronizacao)}</strong> ·{' '}
+    {comprovante && <p>Situação no CMCE: <Situacao valor={comprovante.sincronizacao} rotulo={nomeSync(comprovante.sincronizacao)} /> ·{' '}
       <Link to={'/comprovantes?id=' + comprovante.id}>Abrir comprovante da marcação</Link></p>}
     <form onSubmit={marcar}>
       <label>Solicitação autorizada<select required name="solicitacaoId" value={solicitacaoId} onChange={e => setSolicitacaoId(e.target.value)}>
@@ -57,7 +57,8 @@ export function ComprovantePage() {
       <button className="secundario sem-impressao" onClick={() => window.print()}>Imprimir comprovante</button></>}
     {!erro && <Tabela colunas={['Paciente', 'Especialidade', 'Unidade', 'Data e horário', 'Situação', 'CMCE']}
       linhas={dados?.map(x => [x.paciente, x.item, x.unidade, formatarData(x.horario),
-        id ? nomeEstado(x.situacao) : <Link to={'?id=' + x.id}>{nomeEstado(x.situacao)}</Link>, nomeSync(x.sincronizacao)])} />}
+        id ? <Situacao valor={x.situacao} /> : <Link to={'?id=' + x.id}><Situacao valor={x.situacao} /></Link>,
+        <Situacao valor={x.sincronizacao} rotulo={nomeSync(x.sincronizacao)} />])} />}
   </section></>
 }
 
@@ -128,7 +129,7 @@ export function AtendimentoPage() {
       <button className="secundario" onClick={recarregar}>Atualizar</button></div>
       {!falhaLista && <Tabela colunas={['Paciente', 'Especialidade', 'Horário', 'Situação', 'Registro']}
         linhas={dados?.map(x => [x.paciente, x.item, formatarData(x.horario),
-          <>{nomeEstado(x.situacao)}{x.automatico && <small> · automática</small>}{x.motivo && <small> · {x.motivo}</small>}</>,
+          <><Situacao valor={x.situacao} />{x.automatico && <small> · automática</small>}{x.motivo && <small> · {x.motivo}</small>}</>,
           pendentes.includes(x) ? <div className="registro">
             <select aria-label={'Resultado de ' + x.paciente} value={resultados[x.id]?.compareceu ?? ''}
               onChange={e => alterar(x.id, { compareceu: e.target.value as Resultado['compareceu'] })}>

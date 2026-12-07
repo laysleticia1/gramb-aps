@@ -32,7 +32,14 @@ public sealed class ExportacaoTests
     {
         var bytes = new ExportadorPlanilha().Gerar(Relatorio());
         using var pasta = new XLWorkbook(new MemoryStream(bytes));
-        var textos = pasta.Worksheet("Painel").CellsUsed().Select(c => c.GetString()).ToArray();
+        var planilha = pasta.Worksheet("Painel");
+        var textos = planilha.CellsUsed().Select(c => c.GetString()).ToArray();
+        Assert.Equal(XLDataType.Number, planilha.Cell("E6").DataType);
+        Assert.Equal(60d, planilha.Cell("E6").GetDouble());
+        Assert.Equal(0.75d, planilha.Cell("J6").GetDouble());
+        Assert.Equal(1.25d, planilha.Cell("K6").GetDouble());
+        Assert.Equal(XLDataType.Number, planilha.Cell("F6").DataType);
+        Assert.Equal("0.0%", planilha.Cell("F6").Style.NumberFormat.Format);
         Assert.Contains(textos, t => t.Contains("Especialidade: todas"));
         Assert.Contains(textos, t => t.Contains("Última carga do CMCE"));
         Assert.Contains("Cardiologia", textos);

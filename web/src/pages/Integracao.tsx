@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../api/http'
-import { Aviso, Tabela, formatarData, nomeSync, useDados } from '../components/dados'
+import { Aviso, Situacao, Tabela, formatarData, nomeSync, useDados } from '../components/dados'
 
 type Carga = { id: string; inicio: string; fim: string | null; resultado: 'Sucesso' | 'Parcial' | 'Falha'; volume: number;
   rejeitados: number; causa: string | null; autor: string; manual: boolean }
@@ -70,7 +70,7 @@ export function IntegracaoPage() {
       <button className="secundario" disabled={enviando || !dados?.outboxFalhos} onClick={() => void reprocessarOutbox()}>
         Reprocessar todos com falha</button></div>
       {dados && <Tabela colunas={['Operação', 'Criado em', 'Tentativas', 'Situação', 'Último erro', 'Ação']}
-        linhas={dados.pendencias.map(x => [x.operacao, formatarData(x.inicial), x.falhas, nomeSync(x.situacao), x.ultimoErro ?? '—',
+        linhas={dados.pendencias.map(x => [x.operacao, formatarData(x.inicial), x.falhas, <Situacao valor={x.situacao} rotulo={nomeSync(x.situacao)} />, x.ultimoErro ?? '—',
           x.situacao === 'Falhou' ? <button className="secundario" disabled={enviando} onClick={() => void reprocessarOutbox(x.id)}>
             Reprocessar</button> : 'Próxima: ' + formatarData(x.proxima)])} />}
     </section>

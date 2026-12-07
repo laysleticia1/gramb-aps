@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, consulta } from '../api/http'
-import { Aviso, Tabela, formatarData, nomeEstado, useDados, type Catalogo, type Fila, type Sessao, type Solicitacao } from '../components/dados'
+import { Aviso, Situacao, Tabela, decimal, formatarData, useDados, type Catalogo, type Fila, type Sessao, type Solicitacao } from '../components/dados'
 
 type Paciente = { id: string; codigo: string; nome: string; cns: string | null; cpf: string | null }
 
@@ -68,7 +68,7 @@ export function SolicitacaoPage() {
       <div className="campos">
         <label>Paciente fictício<select name="pacienteId" required value={paciente?.id ?? ''}
           onChange={e => setPaciente(catalogo?.pacientes.find(x => x.id === e.target.value) as Paciente | undefined)}>
-          <option value="">Selecione ou busque pelo documento</option>
+          <option value="">Selecione um paciente</option>
           {paciente && !catalogo?.pacientes.some(x => x.id === paciente.id) &&
             <option value={paciente.id}>{paciente.nome} · {paciente.codigo}</option>}
           {catalogo?.pacientes.map(x => <option key={x.id} value={x.id}>{x.nome} · {x.codigo}</option>)}</select></label>
@@ -84,7 +84,7 @@ export function SolicitacaoPage() {
     </form></section>
     <section><h2>Solicitações do município</h2><Aviso erro={erroLista} />
       {!erroLista && <Tabela colunas={['Paciente', 'Especialidade', 'Prioridade', 'Estado', 'Motivo']}
-        linhas={dados?.map(x => [x.paciente, x.item, x.prioridade, nomeEstado(x.estado), x.motivo ?? '—'])} />}
+        linhas={dados?.map(x => [x.paciente, x.item, x.prioridade, <Situacao valor={x.estado} />, x.motivo ?? '—'])} />}
     </section></>
 }
 
@@ -140,10 +140,10 @@ export function AvaliacaoPage() {
       {!historico ? <button className="secundario" onClick={() => void verHistorico(escolhida.id)}>Consultar histórico do paciente</button>
         : <><h3>Histórico desta solicitação</h3>
           <Tabela colunas={['Estado', 'Autor', 'Data', 'Motivo']} linhas={historico.eventos.map(h =>
-            [nomeEstado(h.estado), h.autor, formatarData(h.instante), h.motivo ?? '—'])} />
+            [<Situacao valor={h.estado} />, h.autor, formatarData(h.instante), h.motivo ?? '—'])} />
           <h3>Outras solicitações do paciente</h3>
           <Tabela colunas={['Especialidade', 'Estado', 'Início', 'Motivo']} linhas={historico.anteriores.map(h =>
-            [h.item, nomeEstado(h.estado), h.inicio ? formatarData(h.inicio) : '—', h.motivo ?? '—'])} /></>}
+            [h.item, <Situacao valor={h.estado} />, h.inicio ? formatarData(h.inicio) : '—', h.motivo ?? '—'])} /></>}
       <form key={escolhida.id} onSubmit={e => void decidir(e, escolhida.id)}>
         <div className="campos"><label>Decisão<select name="destino"><option value="Autorizada">Autorizar</option>
           <option value="Rejeitada">Rejeitar</option><option value="Retornada">Retornar</option></select></label>
@@ -183,12 +183,12 @@ function ListaDaFila() {
         {dados?.municipios.map(m => <option key={m} value={m}>{m}</option>)}</select></label>
       <button className="secundario" onClick={recarregar}>Atualizar</button></div>
     <Aviso erro={erro} />{!erro && <Tabela colunas={['Posição', 'Protocolo', 'Especialidade', 'Município', 'Prioridade', 'Autorização', 'Espera']}
-      linhas={dados?.entradas.map(x => [x.posicao + 'º', x.protocolo, x.item, x.municipio, x.prioridade,
-        formatarData(x.autorizadaEm), x.esperaDias + ' dia(s)'])} />}
+      linhas={dados?.entradas.map(x => [decimal(x.posicao, 0) + 'º', x.protocolo, x.item, x.municipio, x.prioridade,
+        formatarData(x.autorizadaEm), decimal(x.esperaDias, 0) + ' dia(s)'])} />}
     {dados && dados.total > 0 && <div className="acoes">
       <button className="secundario" disabled={dados.pagina <= 1}
         onClick={() => setFiltro({ ...filtro, pagina: String(dados.pagina - 1) })}>Anterior</button>
-      <span>Página {dados.pagina} de {paginas} · {dados.total} na fila</span>
+      <span>Página {decimal(dados.pagina, 0)} de {decimal(paginas, 0)} · {decimal(dados.total, 0)} na fila</span>
       <button className="secundario" disabled={dados.pagina >= paginas}
         onClick={() => setFiltro({ ...filtro, pagina: String(dados.pagina + 1) })}>Próxima</button></div>}
   </section></>
@@ -199,7 +199,8 @@ function ResumoDaFila() {
   const { dados: opcoes } = useDados<{ itens: { id: string; nome: string }[] }>('/painel/opcoes')
   const { dados, erro, recarregar } = useDados<ResumoFila[]>('/fila/resumo' + consulta({ item }))
   return <><h1>Fila de pacientes</h1>
-    <p className="subtitulo">Visão agregada para gestão: totais e tempo médio de espera, sem dados pessoais.</p>
+    <p className="subtitulo">Resumo das solicitações locais que aguardam marcação, sem dados pessoais.
+      A fila agregada do painel pode incluir dados do CMCE simulado.</p>
     <section><div className="filtros" role="search">
       <label>Especialidade<select value={item} onChange={e => setItem(e.target.value)}><option value="">Todas</option>
         {opcoes?.itens.map(x => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
